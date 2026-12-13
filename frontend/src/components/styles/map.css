@@ -1,201 +1,214 @@
-#mapContainer{
-    width: 100vw;
-    height: 100%;
-    /* background-color: aqua; */
-    display: flex;
-    color: #272323;
+/* ------------------------------------------------------------------
+   Map screen.
+   Picking pins: the map fills the screen and the list of pins floats
+   over it as a card (top right; along the bottom on phones).
+   Results: a dock takes 75% of the screen and the map keeps the rest.
+
+   The dock is driven by one number, --dock-open (0 -> 1), so the layout
+   comes from state in CSS instead of widths written from JavaScript, and
+   it survives window resizes.
+   ------------------------------------------------------------------ */
+
+@property --dock-open {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
 }
 
+#mapContainer{
+    --dock-open: 0;
+    --float-gap: var(--space-4);             /* map left showing around the card */
+    --float-gap-end: 28px;                   /* more at the foot: Google's credits sit there */
+    --picker-w: clamp(300px, 25vw, 380px);
 
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    overflow: hidden;
+    color: var(--ness-ink);
+    transition: --dock-open var(--dur-layout) var(--ease-in-out);
+}
+
+#mapContainer.has-results{
+    --dock-open: 1;
+}
+
+#mapPane{
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+}
 
 #MapDock{
-    background-color: #E0DFDF;
-    width: 25vw;
+    position: relative;
+    /* above the floating card: opening, the dock sweeps over it */
+    z-index: 2;
+    flex: 0 0 calc(75% * var(--dock-open));
+    min-width: 0;
     height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    transition: all 1s ease-in-out;
-    padding: 0px;
-    padding-left: 15px;
-
+    overflow: hidden;
+    background-color: var(--ness-surface);
 }
 
-#mapDockButtonContainer{
-    height: 30%;
-    width: 100%;
+
+/* ---- The floating list of pins ---------------------------------------- */
+
+/* As tall as its content, up to the height of the map: past that the list
+   scrolls inside it. It belongs to the screen, not to the map pane, so it
+   stays where it is while the dock opens over it and closes off it again. */
+#pickerCard{
+    position: absolute;
+    top: var(--float-gap);
+    right: var(--float-gap);
+    z-index: 1;
+    width: var(--picker-w);
+    max-height: calc(100% - var(--float-gap) - var(--float-gap-end));
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    /* background-color: bisque; */
-    justify-content: flex-end;
-    z-index:4;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background-color: var(--ness-surface);
+    box-shadow:
+        0 0 0 1px rgba(39, 35, 35, 0.14),
+        0 2px 4px rgba(22, 22, 22, 0.12),
+        0 10px 24px rgba(22, 22, 22, 0.2),
+        0 28px 60px rgba(22, 22, 22, 0.2);
+    animation: picker-in var(--dur-slow) var(--ease-out) 120ms backwards;
+}
+
+/* Under the open dock: out of reach of the keyboard and of screen readers
+   too, once the dock has covered it. */
+#mapContainer.has-results #pickerCard{
+    visibility: hidden;
+    transition: visibility 0s linear var(--dur-layout);
+}
+
+/* Arrives from the edge it hangs from: the top, or the bottom on a phone
+   (--picker-from, so resizing the window across the two does not replay it). */
+@keyframes picker-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--picker-from, -12px)) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
 }
 
 #mapDockLocationsContainer{
-    width: 100%;
-    height: 70%;
-
-}
-
-
-#buttonHolder{
+    flex: 0 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    margin-bottom: 15px;
+    padding: var(--space-4) var(--space-4) 0;
 }
 
-
-#resultContainer{
-    /* background-color: blue; */
-    width: 100%;
-    height: 100%;
-    overflow-y: scroll;
-
-}
-
-
-#resultsHeading{
-    font-size: 2.7em;
-    color: #272323;
-    font-weight: 600;
-    margin-bottom: 40px;
-}
-
-#rankingHeading{
-    font-size: 1.2em;
-    color: #272323;
-    font-weight: 600;
-    line-height: 0px;
-    width: 100%;
-    margin-bottom: 20px;
-}
-
-#rankingHolder{
+#mapDockButtonContainer{
+    flex: none;
+    /* stays at the foot of the card while the card changes height */
+    margin-top: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
-.resultsChips{
-    width: 400px;
-    padding: "0px 5px 0px 5px";
-    border-radius: "5px";
-    font-size: 1.3em;
-    height: 80px;
-    border-radius: 10px;
+.buttonHolder{
     display: flex;
-    justify-content:flex-start;
-    align-items: center;
-    gap: 15px;
-    border: 2px solid #BCB8B8;
-    box-shadow: 0px 3px 0px #756767;
-    /* check this for deformation after overflow */
-    box-sizing:border-box;
-    position: relative;
-    font-weight: 800;
-    padding-left: 60px;
-}
-
-#rankingIndex{
-    font-family: "modak";
-    position: absolute;
-    left: 0px;
-    bottom: 16px;
-    font-size: 4em;
-    line-height: 0px;
-    rotate: 10deg;
-    color: #756767;
-}
-
-#rankingScore{
-    font-family: "modak";
-    position: absolute;
-    right: 0px;
-    bottom: 16px;
-    font-size: 2em;
-    line-height: 0px;
-    rotate: 0deg;
-    color: #3f3a3a52;
-}
-
-#rankingImage{
-    height:85%;
-    width: auto;
-    aspect-ratio: 1;
-    background-color: white;
-    border-radius: 8px;
-
-}
-
-#rankingImage>img{
-    border-radius: 8px;
-    height: 100%;
-    width: 100%;
-}
-
-#rankingClass{
-    position: absolute;
-    right: 10px;
-    top: 5px;
-    font-size: 0.8em;
-    rotate: 0deg;
-    color: #3f3a3abd;
-    border: 1px solid grey;
-    padding: 0px 5px 0px 5px;
-    border-radius: 5px;
-}
-
-
-.plotContainers{
-    height: auto;
-    width: 90%;
-    background-color: #d1cfcf;
-    border: 3px solid darkgrey;
-    display: flex;
-    border-radius: 10px;
-    justify-content: flex-start;
-    align-items: center;
     flex-direction: column;
-    gap: 20px;
-    background-image: linear-gradient(312.25deg, #d1cfcf 0%,rgba(255, 255, 255, 0.301) 66.19%);
-    margin-top: 20px;
-    padding-left: 20px;
-    padding-top: 20px;
-    /* box-shadow: rgba(0, 0, 0, 0.1) 0px 4px 12px; */
-    /* box-shadow: rgba(0, 0, 0, 0.16) 0px 3px 6px, rgba(0, 0, 0, 0.23) 0px 3px 6px; */
-    box-shadow: rgba(0, 0, 0, 0.1) 0px 10px 50px;
-    transition: all 1s ease;
-}   
-
-.enlarged{
-    overflow-y:scroll;
-    height: 90vh;
-    position: absolute;
-    top: 0px;
-    left: 20px;
-    transition: all 1s ease;
-    box-shadow: rgba(0, 0, 0, 0.836) 0px 52px 140px 4px;
 }
 
+
+/* ---- Controls over the map ------------------------------------------- */
 
 #setRadiusButton{
     position: absolute;
     top: 10px;
     left: 10px;
     z-index: 1;
+    border-radius: var(--radius-md);
+    box-shadow: 0 3px 0 var(--ness-ink-2), 0 6px 16px rgba(0, 0, 0, 0.2);
+    font-weight: 600;
+    transition: transform 110ms var(--ease-out), box-shadow 110ms var(--ease-out), background-color var(--dur) ease;
 }
 
-#alertRadiusSaved{
-    position: absolute;
-    top: 100px;
-    left: 100px;
-    z-index: 3;
+#setRadiusButton:active{
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--ness-ink-2), 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.setRadiusValue{
+    margin-left: 10px;
+    padding-left: 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.3);
+    font-weight: 500;
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+}
+
+.radiusValue{
+    font-variant-numeric: tabular-nums;
+    animation: ness-tick 200ms var(--ease-out);
+}
+
+@keyframes ness-tick {
+    from { opacity: 0.4; transform: scale(0.94); }
+    to { opacity: 1; transform: none; }
+}
+
+/* The card that opens on a pin (inside Google's info window) */
+.pinCard{
+    min-width: 190px;
+    max-width: 260px;
+    padding: 2px 4px 4px;
+    font-family: var(--font-body);
+    color: var(--ness-ink);
+}
+
+.pinCard__head{
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.pinCard__index{
+    flex: none;
+    font-family: var(--font-display);
+    font-size: 46px;
+    line-height: 0.8;
+    padding-top: 8px;
+    rotate: -10deg;
+}
+
+.pinCard__text{
+    min-width: 0;
+}
+
+.pinCard__name{
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.pinCard__coords{
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ness-text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 #selectedMarkersBox{
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+#selectedMarkersBox>*{
+    flex: 1 1 0;
 }

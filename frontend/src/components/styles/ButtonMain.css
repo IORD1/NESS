@@ -1,36 +1,137 @@
+/* Pressable buttons. The face sits on a hard shadow and sinks onto it when
+   pressed. The press moves the face with a transform, so nothing around the
+   button shifts. */
 
-#buttonunit:active{
-    border: none;
-    outline: none;
-    -webkit-tap-highlight-color: transparent;
-    border-bottom: none;
-    box-shadow: 0px 0px 0px #504646;
-    /* position: fixed; */
-    /* position: absolute; */
-    margin: 5px auto auto auto;
+.ness-btn {
+  --btn-h: 64px;
+  --btn-depth: 5px;
 
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--btn-h);
+  /* room for the shadow, so it never touches what sits below the button */
+  margin: 0 0 var(--btn-depth);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-sizing: border-box;
+  box-shadow: 0 var(--btn-depth) 0 var(--ness-ink-2);
+
+  font-family: var(--font-button);
+  font-style: normal;
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  cursor: url("../../assets/glove.png"), pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  transition:
+    transform 110ms var(--ease-out),
+    box-shadow 110ms var(--ease-out),
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
-
-
-#buttonunit:focus{
-border: none;
-outline: none;
--webkit-tap-highlight-color: transparent;
+.ness-btn--md {
+  --btn-h: 48px;
+  --btn-depth: 4px;
+  border-radius: 14px;
+  font-size: 14px;
+  padding: 0 var(--space-4);
 }
 
-
-
-#buttonunit{
-    background-color: #272323;
-    box-shadow: 0px 5px 0px #504646;
-    transition: all ease 100ms;
-    cursor: url("../../assets/glove.png"), auto;
-    color:whitesmoke;
-    box-sizing:border-box;
+.ness-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-#buttonunit:disabled{
-    background-color: #201d1d;
-    color: rgb(122, 108, 108);
+@media (hover: hover) {
+  .ness-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 calc(var(--btn-depth) + 1px) 0 var(--ness-ink-2);
+  }
+}
+
+.ness-btn:active:not(:disabled) {
+  transform: translateY(var(--btn-depth));
+  box-shadow: 0 0 0 var(--ness-ink-2);
+  transition-duration: 50ms;
+}
+
+.ness-btn:focus {
+  outline: none;
+}
+
+.ness-btn:focus-visible {
+  outline: 3px solid var(--ness-accent-line);
+  outline-offset: 3px;
+}
+
+.ness-btn:disabled {
+  cursor: not-allowed;
+}
+
+/* Dark */
+.ness-btn--dark {
+  background-color: var(--ness-ink);
+  color: whitesmoke;
+}
+
+@media (hover: hover) {
+  .ness-btn--dark:hover:not(:disabled) {
+    background-color: #332e2e;
+  }
+}
+
+.ness-btn--dark:disabled {
+  background-color: #201d1d;
+  color: rgb(122, 108, 108);
+}
+
+.ness-btn--dark[aria-busy="true"] {
+  background-color: var(--ness-ink);
+  color: whitesmoke;
+  cursor: progress;
+}
+
+/* Three-bar spinner: the "E" from the logo, breathing. */
+.ness-btn__bars {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 16px;
+  flex: none;
+}
+
+.ness-btn__bars > i {
+  display: block;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  transform-origin: left center;
+  animation: ness-bar-wave 900ms var(--ease-in-out) infinite;
+}
+
+.ness-btn__bars > i:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.ness-btn__bars > i:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+@keyframes ness-bar-wave {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.4); }
 }

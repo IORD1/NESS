@@ -1,20 +1,62 @@
 .Loaderbox{
-    width: 96px;
-    height: 94px; 
-    border: 13px solid #272323;
+    --loader-size: 96px;
+    width: var(--loader-size);
+    height: calc(var(--loader-size) * 0.98);
+    border: calc(var(--loader-size) * 0.135) solid var(--ness-ink);
     box-sizing: border-box;
     background-color: transparent;
-    border-radius: 28px;
+    border-radius: calc(var(--loader-size) * 0.29);
     display: flex;
     flex-direction: column;
     justify-content:space-evenly;
-    align-items: center;
+    align-items: flex-start;
+    /* not a percentage: that would be measured against the parent's width */
+    padding: 0 calc(var(--loader-size) * 0.1);
+    flex: none;
 }
 
 .Loaderrow{
-    width: 80%;
+    width: 100%;
     height: 23%;
-    background-color: #272323;
-    border-radius: 8px;
+    background-color: var(--ness-ink);
+    border-radius: calc(var(--loader-size) * 0.08);
+    transform-origin: left center;
+    animation: ness-loader-row 1100ms var(--ease-in-out) infinite;
+}
 
+.Loaderrow:nth-child(2){ animation-delay: 140ms; }
+.Loaderrow:nth-child(3){ animation-delay: 280ms; }
+
+@keyframes ness-loader-row {
+    0%, 100% { transform: scaleX(1); }
+    50% { transform: scaleX(0.35); }
+}
+
+/* Full-area loading / error state (map still loading, map failed). */
+.ness-state{
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    text-align: center;
+    color: var(--ness-ink);
+    background: var(--ness-surface);
+    animation: ness-fade var(--dur) ease both;
+}
+
+.ness-state__title{
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.ness-state__text{
+    margin: 0;
+    max-width: 38ch;
+    font-size: var(--text-sm);
+    color: var(--ness-text-muted);
 }

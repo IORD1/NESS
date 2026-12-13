@@ -1,0 +1,117 @@
+{
+  "variant": "light",
+  "backgroundColor": "#E9E8E9",
+  "metadata": {
+    "app": "NESS",
+    "revision": "2 (2026-12-13)",
+    "what": "Map look for the NESS app: the app's greys and indigo, with most place icons hidden.",
+    "colours": "Taken from the --ness-* variables in src/index.css.",
+    "use": "Google Cloud console > Map styles > Create style > JSON tab > upload this file. Link the style to the map ID named in src/keys.json (googleMapId).",
+    "notInThisFile": "POI Density and the 3D building style are set in the editor's Map Settings (gear icon), not here."
+  },
+  "styles": [
+    { "id": "natural.base", "geometry": { "fillColor": "#E9E8E9" } },
+    { "id": "natural.land", "geometry": { "fillColor": "#ECEBEC" } },
+    { "id": "natural.land.landCover", "geometry": { "fillColor": "#E3E8E0" } },
+    { "id": "natural.land.landCover.forest", "geometry": { "fillColor": "#D2DFCE" } },
+    {
+      "id": "natural.water",
+      "geometry": { "fillColor": "#C5C7F2" },
+      "label": { "textFillColor": "#3A3FC0", "textStrokeColor": "#ECECF6" }
+    },
+
+    { "id": "infrastructure.urbanArea", "geometry": { "fillColor": "#E7E6E8" } },
+    { "id": "infrastructure.businessCorridor", "geometry": { "fillColor": "#E6E5EE" } },
+    {
+      "id": "infrastructure.building",
+      "geometry": { "fillColor": "#E4E3E7" },
+      "label": { "visible": false }
+    },
+    { "id": "infrastructure.building.commercial", "geometry": { "fillColor": "#DFDEE9" } },
+
+    {
+      "id": "infrastructure.roadNetwork",
+      "geometry": { "fillColor": "#FBFBFD", "strokeColor": "#D5D3D6" },
+      "label": { "textFillColor": "#645959", "textStrokeColor": "#F4F3F5" }
+    },
+    {
+      "id": "infrastructure.roadNetwork.road.highway",
+      "geometry": { "fillColor": "#FFFFFF", "strokeColor": "#BCB8B8" },
+      "label": { "textFillColor": "#504646", "textStrokeColor": "#F4F3F5" }
+    },
+    { "id": "infrastructure.roadNetwork.road.arterial", "geometry": { "fillColor": "#FDFDFE", "strokeColor": "#CBC8CB" } },
+    { "id": "infrastructure.roadNetwork.road.local", "geometry": { "fillColor": "#F8F8FA", "strokeColor": "#DDDBDE" } },
+    { "id": "infrastructure.roadNetwork.noTraffic", "geometry": { "fillColor": "#F1F0F3" } },
+    { "id": "infrastructure.roadNetwork.roadShield", "label": { "visible": false } },
+    { "id": "infrastructure.roadNetwork.roadSign", "label": { "visible": false } },
+    { "id": "infrastructure.roadNetwork.roadDetail.directionArrow", "label": { "visible": false } },
+
+    { "id": "infrastructure.railwayTrack", "geometry": { "fillColor": "#BCB8B8", "strokeColor": "#BCB8B8" } },
+    { "id": "infrastructure.transitStation", "label": { "visible": true, "pinFillColor": "#3A3FC0", "textFillColor": "#3A3FC0", "textStrokeColor": "#F4F3F5" } },
+    { "id": "infrastructure.transitStation.busStation", "label": { "visible": false } },
+    { "id": "infrastructure.transitStation.bicycleShare", "label": { "visible": false } },
+    { "id": "infrastructure.transitStation.railStation", "label": { "visible": true, "pinFillColor": "#3A3FC0", "textFillColor": "#3A3FC0", "textStrokeColor": "#F4F3F5" } },
+    { "id": "infrastructure.transitStation.railStation.subwayStation", "label": { "visible": true, "pinFillColor": "#3A3FC0" } },
+    { "id": "infrastructure.transitStation.railStation.tramStation", "label": { "visible": true, "pinFillColor": "#3A3FC0", "textFillColor": "#3A3FC0", "textStrokeColor": "#F4F3F5" } },
+    { "id": "infrastructure.transitStation.monorail", "label": { "visible": true, "pinFillColor": "#3A3FC0", "textFillColor": "#3A3FC0", "textStrokeColor": "#F4F3F5" } },
+
+    { "id": "political.border", "geometry": { "color": "#BCB8B8" } },
+    { "id": "political.city", "label": { "textFillColor": "#272323", "textStrokeColor": "#F4F3F5" } },
+    { "id": "political.sublocality", "label": { "textFillColor": "#504646", "textStrokeColor": "#F4F3F5" } },
+    { "id": "political.neighborhood", "label": { "textFillColor": "#504646", "textStrokeColor": "#F4F3F5" } },
+    { "id": "political.landParcel", "geometry": { "strokeColor": "#DDDBDE" } },
+
+    {
+      "id": "pointOfInterest",
+      "geometry": { "fillColor": "#E4E3E7" },
+      "label": {
+        "visible": false,
+        "textFillColor": "#645959",
+        "textStrokeColor": "#F4F3F5",
+        "pinFillColor": "#756767",
+        "pinGlyphColor": "#ECECF6",
+        "pinOutlineColor": "#504646"
+      }
+    },
+    { "id": "pointOfInterest.emergency", "label": { "visible": false } },
+    { "id": "pointOfInterest.entertainment", "label": { "visible": false } },
+    { "id": "pointOfInterest.foodAndDrink", "label": { "visible": false } },
+    { "id": "pointOfInterest.lodging", "label": { "visible": false } },
+    { "id": "pointOfInterest.other", "label": { "visible": false } },
+    { "id": "pointOfInterest.retail", "label": { "visible": false } },
+    { "id": "pointOfInterest.service", "label": { "visible": false } },
+    { "id": "pointOfInterest.transit", "label": { "visible": false } },
+    {
+      "id": "pointOfInterest.recreation",
+      "geometry": { "fillColor": "#D2DFCE" },
+      "label": { "visible": false }
+    },
+    {
+      "id": "pointOfInterest.recreation.park",
+      "geometry": { "fillColor": "#D2DFCE" },
+      "label": {
+        "visible": true,
+        "textFillColor": "#4F6B4C",
+        "textStrokeColor": "#F4F3F5",
+        "pinFillColor": "#7FA37B",
+        "pinGlyphColor": "#F4F3F5",
+        "pinOutlineColor": "#4F6B4C"
+      }
+    },
+    {
+      "id": "pointOfInterest.landmark",
+      "label": {
+        "visible": true,
+        "textFillColor": "#504646",
+        "textStrokeColor": "#F4F3F5",
+        "pinFillColor": "#504646",
+        "pinGlyphColor": "#ECECF6",
+        "pinOutlineColor": "#272323"
+      }
+    },
+    {
+      "id": "pointOfInterest.transit.airport",
+      "label": { "visible": true, "pinFillColor": "#3A3FC0", "textFillColor": "#3A3FC0", "textStrokeColor": "#F4F3F5" }
+    }
+  ]
+}

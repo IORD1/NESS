@@ -1,38 +1,33 @@
-import Button from "./components/ButtonMain"
 import "./App.css";
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
-// import Loading from "./components/Loading";
-import Loader from "./components/Loader";
-import Map2 from "./components/Map2";
-import PoiOjbect from './poi.json';
-import PoiList from "./components/PoiList";
-import React,{useState} from "react";
 import Splash from "./components/Splash";
 import Login from "./components/Login";
 import HomeScreen from "./components/HomeScreen";
 import Preferences from "./components/Preferences";
 import Register from "./components/Register";
+import Profile from "./components/Profile";
+import { Toaster } from "./components/ui/toaster";
+
 function App() {
-  const [isLoading, setIsLoading] = useState(false);
-
-
   return (
     <>
-    {/* {isLoading ? <div className="isLoading"><p>Loading....</p></div> : <></>}
-    <Map2 isLoading={isLoading} setIsLoading={setIsLoading}/>
-      <PoiList /> */}
-
     <Router>
       <Routes>
         <Route path="/" element={<Splash />} />
         <Route path="/login" element={<Login />}/>
         <Route path="/preferences" element={<Preferences />}/>
-        <Route path="/homescreen" element={<HomeScreen />}/>
+        {/* The profile is a dialog over the map screen: both addresses show
+            the map, and the map keeps its pins when the profile opens. */}
+        <Route element={<HomeScreen />}>
+          <Route path="/homescreen" element={null} />
+          <Route path="/profile" element={<Profile />} />
+        </Route>
         <Route path="/register" element={<Register />}/>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
-
+    <Toaster />
     </>
   )
 }

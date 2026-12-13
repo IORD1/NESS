@@ -1,58 +1,18 @@
-import React, { useEffect, useRef } from 'react';
-import Chart from 'chart.js/auto';
+import React from 'react';
+import LocationBars from './LocationBars';
 
-const ResultHistogram = ({ results }) => {
-  const chartRef = useRef(null);
-
-  useEffect(() => {
-    const canvas = chartRef.current;
-    let myChart;
-
-    if (canvas) {
-      if (canvas.chart) {
-        canvas.chart.destroy();
-      }
-
-      if (results && results.length > 0) {
-        const labels = results.map(result => result.index);
-        const data = results.map(result => result.value);
-
-        const ctx = canvas.getContext('2d');
-
-        myChart = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [{
-              label: 'Results',
-              data: data,
-              backgroundColor: 'rgba(54, 162, 235, 0.2)',
-              borderColor: 'rgba(54, 162, 235, 1)',
-              borderWidth: 1
-            }]
-          },
-          options: {
-            scales: {
-              y: {
-                beginAtZero: true
-              }
-            }
-          }
-        });
-      }
-    }
-
-    return () => {
-      if (myChart) {
-        myChart.destroy();
-      }
-    };
-  }, [results]);
-
+// Final score of each location, best first.
+const ResultHistogram = ({ results, highlight }) => {
+  const list = Array.isArray(results) ? results : [];
   return (
-    <div style={{ width: "70%" }}>
-      <canvas ref={chartRef}></canvas>
-    </div>
+    <LocationBars
+      labels={list.map((result) => result.index)}
+      values={list.map((result) => result.value)}
+      highlight={highlight}
+      seriesLabel="Score"
+      format={(v) => Number(v).toFixed(1)}
+      axisFormat={(v) => String(v)}
+    />
   );
 };
 

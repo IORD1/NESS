@@ -6,7 +6,7 @@ from sklearn.preprocessing import normalize
 from dotenv import load_dotenv
 import requests
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import radians, sin, cos, sqrt, atan2
 load_dotenv()
 
@@ -67,16 +67,6 @@ def calculate_scores(index, matrix, weights):
     return result_sorted
 
 
-def get_amenities(longitude, latitude, radius, limit, category_id):
-    tom_tom_key = os.environ.get('TOM_TOM_KEY')
-    try:
-        url = f'https://api.tomtom.com/search/2/nearbySearch/.json?key={tom_tom_key}&lat={latitude}&lon={longitude}&radius={radius}&limit={limit}&categorySet={category_id}'
-        response = requests.get(url)
-    except Exception as e:
-        return json.dumps({"Error": str(e)})
-    return response.json()
-
-
 def retunAirQuality(lat,long):
     payload = {
             "location": {
@@ -106,46 +96,76 @@ def retunAirQuality(lat,long):
     return 33
 
 
-def returnTraffic(lat,long,radius):
-    hereTrafficKey = os.environ.get("HERE_TRAFFIC_KEY")
-    url = f'https://data.traffic.hereapi.com/v7/flow?in=circle:{lat},{long};r={radius}&locationReferencing=olr&apiKey={hereTrafficKey}'
-    headers = {'Content-Type': 'application/json'}
-    response = requests.get(url, headers=headers)
-    response_data = response.json()
-    total_jam = 0
-    total_roads = 0
+# Typical weekday peak departures, in the local time of the place being scored.
+TRAFFIC_PEAK_TIMES = ("09:30:00", "18:30:00")
 
-    for road in response_data['results']:
-        if 'description' in road['location']:
-            description = road['location']['description']
-            length = road['location']['length']
-            jam_factor = road['currentFlow']['jamFactor']
-            total_jam += road['currentFlow']['jamFactor']
-            total_roads += 1
-            # print(f"Road: {description}")
-            # print(f"Length: {length} meters")
-            # print(f"Jam Factor: {jam_factor}")
-            # print("-" * 30)
-    print("total roads : ", total_roads)
-    print("average jam: ",total_jam/total_roads)
-    current_datetime = datetime.now()
-    new_key = 'datetime'
-    new_value = current_datetime.strftime('%Y-%m-%d %H:%M:%S')
+
+def _next_midweek_day():
+    """Date of the coming Wednesday: an ordinary working day for typical traffic."""
+    today = datetime.now().date()
+    return today + timedelta(days=(2 - today.weekday()) % 7 or 7)
+
+
+def _tomtom_route_times(start, end, depart_at, key):
+    """One TomTom route: (length in metres, empty-road seconds, typical seconds)."""
+    url = f'https://api.tomtom.com/routing/1/calculateRoute/{start[0]},{start[1]}:{end[0]},{end[1]}/json'
+    # A departure time without an offset is read as local time at the start point.
+    params = {'key': key, 'computeTravelTimeFor': 'all', 'traffic': 'true',
+              'departAt': depart_at, 'travelMode': 'car'}
+    response = requests.get(url, params=params, timeout=20)
+    if response.status_code != 200:
+        # Not raise_for_status(): its message carries the URL, and the URL carries the key.
+        raise RuntimeError(f'TomTom routing returned HTTP {response.status_code}: {response.text[:200]}')
+    summary = response.json()['routes'][0]['summary']
+    return (summary['lengthInMeters'], summary['noTrafficTravelTimeInSeconds'],
+            summary['historicTrafficTravelTimeInSeconds'])
+
+
+def returnTraffic(lat, long, radius):
+    """Typical peak-hour traffic for an area, as minutes lost per km of driving.
+
+    Drives two straight lines across the circle (west to east and south to north)
+    in the morning peak and back again in the evening peak, using TomTom's historic
+    traffic for the coming Wednesday. The delay is the typical travel time minus the
+    empty-road time, so two areas compare on an absolute number instead of each
+    against its own baseline. Every area is measured with the same four routes.
+
+    Returns (minutes lost per km, number of routes measured).
+    """
+    tom_tom_key = os.environ.get('TOM_TOM_KEY')
+    d_lat = radius / 111320
+    d_lng = radius / (111320 * cos(radians(lat)))
+    west, east = (lat, long - d_lng), (lat, long + d_lng)
+    south, north = (lat - d_lat, long), (lat + d_lat, long)
+    day = _next_midweek_day().isoformat()
+    morning, evening = (f'{day}T{peak}' for peak in TRAFFIC_PEAK_TIMES)
+
+    routes = []
+    for start, end, depart_at in ((west, east, morning), (south, north, morning),
+                                  (east, west, evening), (north, south, evening)):
+        length, empty_road, typical = _tomtom_route_times(start, end, depart_at, tom_tom_key)
+        routes.append({'from': start, 'to': end, 'departAt': depart_at, 'lengthInMeters': length,
+                       'emptyRoadSeconds': empty_road, 'typicalSeconds': typical})
+
+    total_km = sum(route['lengthInMeters'] for route in routes) / 1000
+    if total_km == 0:
+        raise RuntimeError(f'TomTom found no drivable distance around {lat},{long} within {radius} m')
+    lost_seconds = sum(max(0, route['typicalSeconds'] - route['emptyRoadSeconds']) for route in routes)
+    minutes_lost_per_km = round(lost_seconds / 60 / total_km, 4)
+    print("traffic, minutes lost per km: ", minutes_lost_per_km)
+
     with open('Databank/traffic.json', 'r') as file:
         existing_data = json.load(file)
-
-    for roads in response_data['results']:
-        roads[new_key] = new_value
-        existing_data["data"].append(roads)
-
-
-
+    existing_data["data"].append({
+        'source': 'tomtom', 'lat': lat, 'lng': long, 'radius': radius,
+        'minutesLostPerKm': minutes_lost_per_km, 'routes': routes,
+        'datetime': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    })
     with open('Databank/traffic.json', 'w') as file:
         json.dump(existing_data, file)
     print("saved Traffic data")
 
-    # return response_data['results']
-    return round(total_jam/total_roads, 4), total_roads
+    return minutes_lost_per_km, len(routes)
 
 
 def haversine(lat1, lon1, lat2, lon2):

@@ -1,141 +1,387 @@
 @font-face {
   font-family: "SF-Pro";
   src: url('./assets/fonts/SF-Pro.ttf');
+  /* the file is a variable font: say so, so every browser uses real weights */
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-@font-face{
+@font-face {
   font-family: "Modak";
   src: url("./assets/fonts/Modak/Modak-Regular.ttf");
+  /* The logo is drawn in Modak: wait for it instead of flashing a fallback face. */
+  font-display: block;
 }
 
+/* ------------------------------------------------------------------
+   Design tokens. Every value here was already in use somewhere in the
+   app; they are named once so each screen draws from the same set.
+   ------------------------------------------------------------------ */
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+
+  /* Palette */
+  --ness-frame: #161616;        /* dark backdrop behind the panels */
+  --ness-surface: #E0DFDF;      /* panels, dock */
+  --ness-raised: #ECECF6;       /* chips, inputs */
+  --ness-ink: #272323;          /* text, dark buttons, logo */
+  --ness-ink-2: #504646;        /* hard shadow under buttons */
+  --ness-ink-3: #756767;        /* hard shadow under chips, big numerals */
+  --ness-text-muted: #645959;   /* secondary text */
+  --ness-line: #BCB8B8;         /* chip and card borders */
+  --ness-accent: #3A3FC0;       /* selected */
+  --ness-accent-fill: #D7D7FF;
+  --ness-accent-line: #B8B2FB;
+  --ness-danger: #B4233F;
+  --ness-danger-fill: #F7D5DB;
+
+  /* Type */
+  --font-body: "SF-Pro", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Modak", "SF-Pro", system-ui, sans-serif;
+  --font-button: "Nunito", "SF-Pro", system-ui, sans-serif;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 19px;      /* section headings */
+  --text-display: 43px; /* screen headings */
+
+  /* Radius scale */
+  --radius-xs: 6px;   /* badges */
+  --radius-sm: 8px;   /* thumbnails */
+  --radius-md: 12px;  /* chips, cards, inputs */
+  --radius-lg: 16px;  /* buttons, panels */
+
+  /* Spacing scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Hard, pressable shadows */
+  --shadow-chip: 0 3px 0 var(--ness-ink-3);
+  --shadow-btn: 0 5px 0 var(--ness-ink-2);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+  --dur-slow: 420ms;
+  --dur-layout: 600ms;
+
+  /* One breakpoint for every screen: at or below 768px the layout stacks. */
+
+  font-family: var(--font-body);
   line-height: 1.5;
   font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
-}
-
-
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
- 
+
 @layer base {
+  /* shadcn/ui tokens, pointed at the NESS palette so the drawer, toasts,
+     progress bar and small buttons match the rest of the app. */
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 0 1.6% 87.6%;          /* --ness-surface */
+    --foreground: 0 5.4% 14.5%;          /* --ness-ink */
 
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
- 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
- 
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
- 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
- 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
- 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
- 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --card: 0 1.6% 87.6%;
+    --card-foreground: 0 5.4% 14.5%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
- 
-    --radius: 0.5rem;
+    --popover: 0 1.6% 87.6%;
+    --popover-foreground: 0 5.4% 14.5%;
 
+    --primary: 0 5.4% 14.5%;
+    --primary-foreground: 0 0% 96%;
+
+    --secondary: 240 35.7% 94.5%;        /* --ness-raised */
+    --secondary-foreground: 0 5.4% 14.5%;
+
+    --muted: 240 35.7% 94.5%;
+    --muted-foreground: 0 5.8% 37%;      /* --ness-text-muted */
+
+    --accent: 240 35.7% 94.5%;
+    --accent-foreground: 0 5.4% 14.5%;
+
+    --destructive: 348 67% 42%;          /* --ness-danger */
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 0 2.9% 72.9%;              /* --ness-line */
+    --input: 0 2.9% 72.9%;
+    --ring: 238 53.6% 49%;               /* --ness-accent */
+
+    --radius: 0.75rem;
   }
- 
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
- 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
- 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
- 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
- 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
- 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
- 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
- 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
- 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-  }
-}
- 
-@layer base {
+
   * {
     @apply border-border;
   }
+
+  html,
+  body {
+    height: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
+    margin: 0;
+    min-width: 320px;
+    font-family: var(--font-body);
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background: var(--ness-accent-fill);
+    color: var(--ness-ink);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ness-accent-line);
+    outline-offset: 2px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Shared pieces
+   ------------------------------------------------------------------ */
+
+/* Section heading ("Login with", "Choose Preferences", "Rankings"...) */
+.ness-heading {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ness-ink);
+}
+
+.ness-sub {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ness-text-muted);
+}
+
+/* Text field, drawn like the chips: raised fill, 2px line, hard shadow. */
+.ness-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 var(--space-4);
+  border: 2px solid var(--ness-line);
+  border-radius: var(--radius-md);
+  background: var(--ness-raised);
+  box-shadow: 0 1px 0 var(--ness-ink-2);
+  color: var(--ness-ink);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.ness-input::placeholder {
+  color: var(--ness-ink-3);
+  opacity: 1;
+}
+
+.ness-input:hover {
+  border-color: var(--ness-ink-3);
+}
+
+.ness-input:focus,
+.ness-input:focus-visible {
+  outline: none;
+  border-color: var(--ness-accent);
+  background: #fff;
+  box-shadow: 0 1px 0 var(--ness-accent), 0 0 0 3px var(--ness-accent-fill);
+}
+
+.ness-input[aria-invalid="true"] {
+  border-color: var(--ness-danger);
+  box-shadow: 0 1px 0 var(--ness-danger);
+}
+
+.ness-error {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ness-danger);
+  animation: ness-rise var(--dur) var(--ease-out) backwards;
+}
+
+/* Entrance: children fade and rise in one after another.
+   Set --i on each child to its position in the sequence.
+   (fill-mode is "backwards" on purpose: once it has played, the animation
+   lets go, so hover and press transforms on the element still work.) */
+.ness-rise {
+  animation: ness-rise var(--dur-slow) var(--ease-out) backwards;
+  animation-delay: calc(var(--rise-base, 0ms) + var(--i, 0) * 60ms);
+}
+
+.ness-shake {
+  animation: ness-shake 360ms var(--ease-in-out);
+}
+
+.ness-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ness-line) transparent;
+}
+
+/* Switch between two or three views, drawn like the app's chips.
+   .segmented--lg is the larger one that heads a page section. */
+.segmented {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 2px solid var(--ness-line);
+  border-radius: 999px;
+  background-color: var(--ness-raised);
+  box-shadow: 0 2px 0 var(--ness-ink-3);
+}
+
+.segmented__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px 12px;
+  border-radius: 999px;
+  color: var(--ness-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) ease,
+    color var(--dur) ease,
+    box-shadow var(--dur) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .segmented__option:not(.is-on):hover {
+    color: var(--ness-ink);
+  }
+}
+
+.segmented__option:active {
+  transform: scale(0.95);
+}
+
+.segmented__option.is-on {
+  background-color: var(--ness-accent-fill);
+  box-shadow: inset 0 0 0 2px var(--ness-accent-line);
+  color: var(--ness-accent);
+}
+
+.segmented--lg .segmented__option {
+  padding: 7px var(--space-4);
+  font-size: var(--text-sm);
+}
+
+/* a number riding along in an option ("Past comparisons 12") */
+.segmented__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: 10px;
+  background-color: var(--ness-ink-3);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented__option.is-on .segmented__count {
+  background-color: var(--ness-accent);
+}
+
+@keyframes ness-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ness-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ness-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ness-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes ness-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Page-to-page transitions (used where the browser supports view transitions). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-group(ness-logo),
+::view-transition-group(ness-art) {
+  animation-duration: 480ms;
+  animation-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

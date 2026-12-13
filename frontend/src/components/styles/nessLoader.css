@@ -6,8 +6,8 @@
     align-items: center;
 }
 
-#logoBorder{
-    border: 13px solid #272323;
+.ness-logo{
+    border: 13px solid var(--ness-ink);
     display: flex;
     border-radius: 28px;
     justify-content: center;
@@ -15,89 +15,130 @@
     padding-top: 8px;
     padding-left: 5px;
     padding-right: 5px;
-    transition: all 1s ease;
+    /* lets the logo glide between screens during a page transition */
+    view-transition-name: ness-logo;
 }
-
-
-@keyframes fade-in-right {
-    0% {
-      opacity: 0;
-      transform: translateX(-60px);
-      width: 0px;
-    }
-    50%{
-        opacity: 0;
-      transform: translateX(-20px);
-      width: 0px;
-    }
-    100% {
-      opacity: 1;
-      transform: translateX(0);
-      width: auto;
-    }
-  }
-
-  @keyframes fade-in-left {
-    0% {
-      opacity: 0;
-      transform: translateX(30px);
-      width: 0px;
-    }
-    50%{
-        opacity: 0;
-      transform: translateX(10px);
-      width: 0px;
-    }
-    100% {
-      opacity: 1;
-      transform: translateX(0);
-      width: auto;
-    }
-  }
-
-  @keyframes fade-up {
-    0% {
-      box-shadow: 5px 10px #888888;
-    }
-    100% {
-      box-shadow: none;
-      
-    }
-  }
-
 
 .logoLetter{
+    /* measured width of the glyph, so the reveal can ease all the way to it */
+    --w: 0.575em;
+    display: flex;
     font-size: 80px;
-    font-family: "Modak";
-    color: #272323;
+    font-family: var(--font-display);
+    color: var(--ness-ink);
     line-height: 80%;
-    opacity: 0;
-    animation: fade-in-right 1s ease forwards;
-
 }
 
-#logoLetterN{
-    animation: fade-in-left 1s ease forwards;
-
+/* The N grows leftwards, away from the bars. */
+.logoLetter--n{
+    --w: 0.61em;
+    justify-content: flex-end;
 }
 
 .logoEHolder{
     width: 60px;
-    /* background-color: rebeccapurple; */
     display: flex;
     justify-content: center;
     align-items: center;
     flex-direction: column;
     gap: 5px;
     padding-bottom: 12px;
-    /* background-color: #e0dfdf80; */
-    z-index: 3;
 }
 
 .logoE{
     height: 14px;
     width: 85%;
-    background-color: #272323;
+    background-color: var(--ness-ink);
     border-radius: 28px;
-    /* animation: fade-up 1s ease forwards; */
+}
+
+/* ---- Build-in animation ------------------------------------------------ */
+
+.ness-logo--animate{
+    animation: ness-logo-pop 460ms var(--ease-spring) both;
+}
+
+.ness-logo--animate .logoE{
+    transform-origin: left center;
+    animation: ness-logo-bar 380ms var(--ease-out) both;
+}
+
+.ness-logo--animate .logoE:nth-child(1){ animation-delay: 140ms; }
+.ness-logo--animate .logoE:nth-child(2){ animation-delay: 210ms; }
+.ness-logo--animate .logoE:nth-child(3){ animation-delay: 280ms; }
+
+.ness-logo--animate .logoLetter{
+    max-width: 0;
+    opacity: 0;
+    /* clip sideways only: the glyph is taller than its line box */
+    clip-path: inset(-50% 0);
+    animation: ness-logo-letter 620ms var(--ease-out) 560ms forwards;
+}
+
+.ness-logo--animate .logoLetter--last{
+    animation-delay: 640ms;
+}
+
+@keyframes ness-logo-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+}
+
+@keyframes ness-logo-bar {
+    from {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+}
+
+@keyframes ness-logo-letter {
+    0% {
+      max-width: 0;
+      opacity: 0;
+      clip-path: inset(-50% 0);
+    }
+    30% {
+      opacity: 1;
+    }
+    99% {
+      max-width: var(--w);
+      opacity: 1;
+      clip-path: inset(-50% 0);
+    }
+    100% {
+      max-width: 1em;
+      opacity: 1;
+      clip-path: none;
+    }
+}
+
+@media (max-width: 380px) {
+    .ness-logo{
+        border-width: 11px;
+        border-radius: 24px;
+    }
+
+    .logoLetter{
+        font-size: 66px;
+    }
+
+    .logoEHolder{
+        width: 50px;
+        gap: 4px;
+        padding-bottom: 10px;
+    }
+
+    .logoE{
+        height: 12px;
+    }
 }

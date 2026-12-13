@@ -1,65 +1,55 @@
-body {
-    background: #76b852;
-    display: flex;
-    min-height: 100vh;
-    justify-content: center;
-    align-items: center;
-  }
-  
-  .form-container {
-    width: 360px;
-    background-color: white;
-    margin: auto;
-    box-shadow: 0 0 20px 0 rgba(0, 0, 0, 0.2), 0 5px 5px 0 rgba(0, 0, 0, 0.24);
-    padding: 10px;
-  }
-  
-  .register-form {
+/* Register-only pieces. The layout itself comes from shell.css and Login.css.
+   (This file used to style body, span, input and button globally, which
+   leaked into every other screen, including the text inside the map.) */
+
+.register-row{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    align-items: start;
+}
+
+.register-field{
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
-    padding: 10px;
-  }
-  
-  .success-message {
-    font-family: "Roboto", sans-serif;
-    background-color: #3f89f8;
-    padding: 15px;
-    color: white;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.register-field .ness-error{
+    font-size: var(--text-xs);
+}
+
+.success-message{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-5) var(--space-4);
+    border: 2px solid var(--ness-accent-line);
+    border-radius: var(--radius-md);
+    background-color: var(--ness-accent-fill);
+    box-shadow: 0 3px 0 var(--ness-accent-line);
+    color: var(--ness-accent);
     text-align: center;
-  }
-  
-  .form-field {
-    margin: 10px 0 10px 0;
-    padding: 15px;
-    font-size: 16px;
-    border: 0;
-    font-family: "Roboto", sans-serif;
-  }
-  
-  span {
-    font-family: "Roboto", sans-serif;
-    font-size: 14px;
-    color: red;
-    margin-bottom: 15px;
-  }
-  
-  input {
-    background: #f2f2f2;
-  }
-  
-  .error {
-    border-style: solid;
-    border: 2px solid #ffa4a4;
-  }
-  
-  button {
-    background: #4caf50;
-    color: white;
-    cursor: pointer;
-  }
-  
-  button:disabled {
-    cursor: default;
-  }
-  
+    animation: ness-rise var(--dur-slow) var(--ease-out) backwards;
+}
+
+.success-message h3{
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.success-message__icon{
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--ness-accent);
+    color: #fff;
+    animation: ness-pop 420ms var(--ease-spring) 160ms backwards;
+}

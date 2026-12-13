@@ -1,122 +1,120 @@
-
-#Preferences-container{
-    height: 80%;
-    width: 80%;
-    background-color: #E0DFDF;
-    border-radius: 4px;
-    display: flex;
-    color: #272323;
-    font-weight: 600;
-}
-
-#Preferences-frirstSection{
-    background-image: url("../../assets/nessProfile.png");
-    /* background-color: rgb(191, 162, 221); */
-    height: 100%;
-    width: 63%;
-    background-size: cover;
-
-}
-
-
-#Preferences-secondSection{
-    height: 100%;
-    width: 37%;
-    padding-top: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-
-}
-
-#PreferencesButtonsCenter{
-    color: black;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 100%;
-    justify-content: flex-start;
-    /* background-color: aqua; */
-}
-
-#PreferencesButtonsCenter>p{
-    line-height: 10px;
-}
-
+/* Heading, a scrolling list of chips, and Save pinned under it. */
 #PreferencesButtons{
-    /* background-color:burlywood; */
-    width: 90%;
-    height: 100%;
-    /* border: 1px solid red; */
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
 }
 
 #PreferencesText{
-    width: 100%;
-    line-height: 10px;
-    margin-bottom: 20px;
-    margin-top: 10px;
+    margin-bottom: 2px;
 }
-
-
-
 
 #preferncesContainer{
-    /* border: 1px solid #272323; */
-    height: 70%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding-bottom: 10px;
-    margin-bottom: 15px;
+    gap: 6px;
+    /* room for the chips' focus ring and hard shadow inside the scroller */
+    padding: 3px 3px 5px;
+    margin: -3px -3px 0;
 }
 
+#PreferencesButtonsCenter{
+    flex: none;
+}
 
 .PreferencesChip{
-    height: 80px;
-    width: 80%;
-    border:  2px solid #BCB8B8;
-    background-color: #ECECF6;
-    box-shadow: 0px 1px 0px #504646;
-    border-radius: 14px;
+    position: relative;
+    flex: none;
     display: flex;
-    justify-content: left;
     align-items: center;
-    line-height: 0px;
+    gap: var(--space-3);
+    width: 100%;
+    /* all seven fit the panel on a 768px-tall laptop without scrolling */
+    min-height: 50px;
+    padding: 6px var(--space-4);
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 2px solid var(--ness-line);
+    border-radius: var(--radius-md);
+    background-color: var(--ness-raised);
+    box-shadow: 0 2px 0 var(--ness-ink-2);
+    color: var(--ness-ink);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition:
+        background-color var(--dur) ease,
+        border-color var(--dur) ease,
+        color var(--dur) ease,
+        transform 110ms var(--ease-out),
+        box-shadow 110ms var(--ease-out);
+}
+
+@media (hover: hover) {
+    .PreferencesChip:hover{
+        border-color: var(--ness-ink-3);
+    }
+
+    .PreferencesChip.selected:hover{
+        border-color: var(--ness-accent);
+    }
+}
+
+.PreferencesChip:active{
+    transform: translateY(2px);
+    box-shadow: 0 0 0 var(--ness-ink-2);
+    transition-duration: 50ms;
+}
+
+.PreferencesChip.selected{
+    background-color: var(--ness-accent-fill);
+    border-color: var(--ness-accent-line);
+    color: var(--ness-accent);
 }
 
 .preferenceIcons{
+    flex: none;
     height: 30px;
     width: 30px;
-    background-size: cover;
-    
-
-}
-.selected{
-    background-color: #D7D7FF;
-    border: 2px solid #B8B2FB;
-    color: #3A3FC0;
-
+    display: grid;
+    place-items: center;
 }
 
-@media only screen and (max-width: 600px) {
-    #Preferences-frirstSection{
-        width: 0px;
-    }
+.PreferencesChip__name{
+    flex: 1 1 auto;
+    min-width: 0;
+    /* keeps the name clear of the priority numeral */
+    padding-right: 44px;
+}
 
-    #Preferences-secondSection{
-        width: 100%;
-        padding-top: 20px;
-    }
+/* Priority numeral: same tilted Modak figure as the pins in the location list. */
+.PreferencesChip__rank{
+    position: absolute;
+    right: var(--space-4);
+    top: 50%;
+    font-family: var(--font-display);
+    font-size: 58px;
+    line-height: 1;
+    color: var(--ness-accent);
+    translate: 0 -42%;
+    rotate: -10deg;
+    pointer-events: none;
+    animation: ness-pop 360ms var(--ease-spring) backwards;
+}
 
-
-    #Preferences-container{
-        height: 95vh;
-        width: 92vw;
-    }
-
+@media only screen and (max-width: 768px) {
     .PreferencesChip{
-        width: 100%;
+        min-height: 64px;
     }
-
-  }
+}

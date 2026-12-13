@@ -1,10 +1,9 @@
-
-
 #root {
-  background-color: #E0DFDF;
+  background-color: var(--ness-surface);
   height: 100vh;
-  width: 100vw;
-  font-family: "SF-Pro";
+  height: 100dvh;
+  width: 100%;
+  font-family: var(--font-body);
   overflow-x: hidden;
 }
 
@@ -13,15 +12,19 @@
 }
 
 
+/* Full-screen "comparing" overlay */
 .isLoading{
-  height: 100vh;
-  width: 100vw;
-  z-index: 3;
-  background-color: rgba(190, 190, 190, 0.747);
-  position: absolute;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  padding: var(--space-5);
+  background-color: rgba(22, 22, 22, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   display: flex;
   justify-content: center;
   align-items: center;
+  animation: ness-fade var(--dur) ease both;
 }
 
 
@@ -30,28 +33,65 @@
   justify-content: center;
   align-items: center;
   flex-direction: column;
-  font-weight: 500;
-  border-radius: 4px;
-  background-color: rgb(233, 233, 233);
-  font-family: "SF-Pro";
-  height: 200px;
-  width: 400px;
-  gap: 20px;
-  font-size: 1.5em;
-  color: black;
-  border: solid rgba(3, 102, 214, 0.3) 2px;
-  box-shadow: rgba(0, 0, 0, 0.25) 0px 0.0625em 0.0625em, rgba(0, 0, 0, 0.25) 0px 0.125em 0.5em, rgba(255, 255, 255, 0.1) 0px 0px 0px 1px inset;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 400px;
+  box-sizing: border-box;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  border: 2px solid var(--ness-ink);
+  border-radius: var(--radius-lg);
+  background-color: var(--ness-surface);
+  box-shadow: var(--shadow-btn);
+  font-family: var(--font-body);
+  color: var(--ness-ink);
+  text-align: center;
+  animation: ness-pop var(--dur-slow) var(--ease-spring) both;
 }
 
+.isLoading__title{
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.25;
+}
 
-@media only screen and (max-width: 600px) {
-  .isLoading{
-    padding: 20px;
-  }
-  
-  .isLoading>div{
-    
-    border-radius: 22px;
-  }
+.isLoading__count{
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ness-text-muted);
+  font-variant-numeric: tabular-nums;
+}
 
+/* Over the Mapbox map the overlay is clear: the map shows what is being
+   counted (see lib/mapboxTour.js) and the progress is a small card at the foot.
+   The overlay still covers the screen, so nothing under it can be touched. */
+.isLoading--overMap{
+  align-items: flex-end;
+  /* Mapbox's logo and credits stay readable under the card */
+  padding-bottom: max(var(--space-5), calc(env(safe-area-inset-bottom) + 44px));
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.isLoading--overMap>div{
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  justify-content: stretch;
+  max-width: 440px;
+  padding: var(--space-4);
+  box-shadow: var(--shadow-btn), 0 12px 32px rgba(22, 22, 22, 0.28);
+  text-align: left;
+}
+
+.isLoading--overMap .Loaderbox{
+  grid-row: 1 / span 3;
+}
+
+.isLoading--overMap .isLoading__title{
+  margin: 0;
+  font-size: 16px;
 }

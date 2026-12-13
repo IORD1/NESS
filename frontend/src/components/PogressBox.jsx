@@ -5,9 +5,8 @@ import * as React from "react"
 import { Progress } from "@/components/ui/progress"
 
 export function ProgressBox(props) {
-  const [progress, setProgress] = React.useState(0)
+  const total = props.totalToBeLoaded || 1
+  const value = Math.min(100, Math.max(0, (props.numberLoaded / total) * 100))
 
-  console.log(props.numberLoaded);
-
-  return <Progress value={(props.numberLoaded/props.totalToBeLoaded)*100} className="w-[60%]" />
+  return <Progress value={value} className="h-3 w-full bg-border" />
 }

@@ -1,95 +1,245 @@
 #markerListContainer{
-    /* background-color:    ; */
+    /* as tall as the list, and no taller than the card lets it be */
+    flex: 0 1 auto;
     width: 100%;
+    min-height: 0;
     margin: 0px;
-    height: 100%;
-
+    display: flex;
+    flex-direction: column;
+    color: var(--ness-ink);
 }
 
-#markerListContainer>h2{
+.markerListHead{
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+#markerListContainer h2{
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     margin: 0px;
-    margin-left: 10px;
-    color: #504646;
+    color: var(--ness-ink-2);
     font-weight: 800;
-    font-size: 1.3em;
+    font-size: var(--text-lg);
+    line-height: 1.25;
+}
+
+.markerCount{
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border-radius: 13px;
+    background-color: var(--ness-ink);
+    color: whitesmoke;
+    font-family: var(--font-button);
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    animation: ness-pop 320ms var(--ease-spring) backwards;
 }
 
 #markerList{
-    height: 90%;
-    margin-top: 15px;
-    width: 90%;
-    margin-left: 10px;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: var(--space-3);
     display: flex;
     flex-direction: column;
     gap: 10px;
-    overflow: scroll;
+    overflow-y: auto;
+    /* room for the chips' focus ring and hard shadow inside the scroller */
+    padding: 3px 3px 6px;
+    margin-left: -3px;
+    margin-right: -3px;
 }
 
 #markerList::-webkit-scrollbar {
     display: none;
-  }
-  
-  /* Hide scrollbar for IE, Edge and Firefox */
-  #markerList {
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+#markerList {
     -ms-overflow-style: none;  /* IE and Edge */
     scrollbar-width: none;  /* Firefox */
-  }
+}
 
 
 .markers{
-    color: black;
-    padding: "0px 5px 0px 5px";
-    border-radius: "5px";
-    font-size: 1.3em;
-    height: 66px;
-    border-radius: 10px;
+    position: relative;
+    flex: none;
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: center;
-    gap: 5px;
-    border: 2px solid #BCB8B8;
-    box-shadow: 0px 3px 0px #756767;
-    /* check this for deformation after overflow */
+    gap: 10px;
+    width: 100%;
+    height: 66px;
+    padding: 0 var(--space-3) 0 6px;
     box-sizing:border-box;
+    overflow: hidden;
+    border: 2px solid var(--ness-line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-chip);
+    color: var(--ness-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition:
+        transform 110ms var(--ease-out),
+        box-shadow 110ms var(--ease-out),
+        border-color var(--dur) ease,
+        background-color var(--dur) ease;
+    animation: marker-in 420ms var(--ease-spring) backwards;
 }
 
-#markerThumbnail{
-    height: 90%;
-    width: 20%;
+@media (hover: hover) {
+    .markers:hover{
+        border-color: var(--ness-ink-3);
+    }
+}
+
+.markers:active{
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--ness-ink-3);
+    transition-duration: 50ms;
+}
+
+/* the pin whose card is open on the map */
+.markers--active,
+.markers--active:hover{
+    border-color: var(--ness-accent);
+    background-color: var(--ness-accent-fill);
+}
+
+@keyframes marker-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+}
+
+.markerThumbnail{
+    flex: none;
+    height: 50px;
+    width: 50px;
+    box-sizing: border-box;
     background-image: url("../assests/markerThumbnail.png");
     background-size: cover;
     border: 3px solid lightgray;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
 }
 
 
-#markerNameContainer{
-    height: 90%;
-    width: 75%;
-    /* background-color: aquamarine; */
-    padding-left: 5px;
-    position: relative;
-    overflow: hidden;
+.markerNameContainer{
+    flex: 1 1 auto;
+    min-width: 0;
+    /* keeps the text clear of the big numeral */
+    padding-right: 46px;
 }
 
 
-#markerName{
-    font-size: 1em;
+.markerName{
+    font-size: 17px;
     font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* name still being looked up */
+.markerName--pending{
+    width: 62%;
+    height: 14px;
+    margin: 4px 0;
+    border-radius: var(--radius-xs);
+    background-image: linear-gradient(90deg, rgba(39, 35, 35, 0.08) 25%, rgba(39, 35, 35, 0.18) 37%, rgba(39, 35, 35, 0.08) 63%);
+    background-size: 400% 100%;
+    animation: ness-shimmer 1.4s ease infinite;
 }
 
 
-#markerCoordinates{
-    font-size: 0.6em;
-    margin-left: 2px;
+.markerCoordinates{
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--ness-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-#markerIndex{
-    font-family: "modak";
+.markerIndex{
+    font-family: var(--font-display);
     position: absolute;
-    right: 0px;
+    right: var(--space-3);
     bottom: 16px;
-    font-size: 4em;
+    font-size: 80px;
     line-height: 0px;
     rotate: -10deg;
+    pointer-events: none;
+}
+
+/* Nothing picked yet */
+.markerEmpty{
+    flex: 1 1 auto;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: var(--space-4);
+    box-sizing: border-box;
+    border: 2px dashed var(--ness-line);
+    border-radius: var(--radius-md);
+    color: var(--ness-ink-2);
+    text-align: center;
+    animation: ness-fade var(--dur-slow) ease backwards;
+}
+
+.markerEmpty>svg{
+    animation: marker-bob 1800ms var(--ease-in-out) infinite;
+}
+
+.markerEmpty>p{
+    margin: 0;
+}
+
+.markerEmpty>p:first-of-type{
+    font-size: var(--text-md);
+    font-weight: 700;
+}
+
+@keyframes marker-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+
+/* One picked: a ghost chip where the second will go */
+.markerHint{
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 44px;
+    border: 2px dashed var(--ness-line);
+    border-radius: var(--radius-md);
+    color: var(--ness-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    animation: ness-fade var(--dur-slow) ease 200ms backwards;
 }

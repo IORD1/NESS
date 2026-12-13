@@ -1,57 +1,78 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { ChevronUp, MapPin } from 'lucide-react';
 import "./styles/MarkerList.css";
-// import poi from './assests/poiShort.json';
-// import poiShort from './assests/poiTemp.json';
-// import poiShort2 from './assests/poiShort.json';
-import keys from '../keys.json';
-// import Button from "../components/Button";
+import { locationColor } from '@/lib/locationColors';
 
 const MarkerList = (props) => {
+  // action: something to sit at the end of the heading row (the profile button)
+  // collapsed: only the heading shows (the card is minimized, see PickerCard)
+  // pressToDrop: a pin is dropped by pressing and holding the map (on a phone),
+  //   not by a click on it
+  const { markers, selectedId, onSelect, action, collapsed = false, pressToDrop = false } = props;
 
-  const backgroundColors = ["#ec3a5a", "#fb8231", "#20bf6b", "#349cdb", "#3e6dd7", "#8c59d0", "#5f8670", "#ef4040", "#a367b1", "#65b741", "#b2533e"];
-  const getRandomIndex = () => Math.floor(Math.random() * backgroundColors.length);
-
-
-
+  // A pin added to a list too long for its card: bring the new row into view.
+  // The card grows first (see PickerCard); only a list it could not make room
+  // for has anything to scroll.
+  const list = useRef(null);
+  const shownCount = useRef(markers.length);
+  useEffect(() => {
+    const added = markers.length > shownCount.current;
+    shownCount.current = markers.length;
+    if (!added) return undefined;
+    const timer = setTimeout(() => {
+      list.current?.scrollTo?.({ top: list.current.scrollHeight, behavior: 'smooth' });
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [markers.length]);
 
   return (
-    <div style={{ color: 'black', padding: "10px" }}  id='markerListContainer'>
-      <h2>Locations selected : </h2>
-      
-      <div id='markerList'>
-        {props.markers.map((marker, index) => (
-          <div key={index}
-            className='markers'
-            >
-            <div id='markerThumbnail'>
-            {/* <iframe
-              hidden={true}
-              key={index}
-              width="60"
-              height="45"
-              loading="lazy"
-              allowFullScreen
-              referrerpolicy="no-referrer-when-downgrade"
-              src={`https://www.google.com/maps/embed/v1/place?key=${keys.googleMapsApiKey}&q=Space+Needle,Seattle+WA`}
-                >
-            </iframe> */}
-            </div>
-            <div id='markerNameContainer'>
-              <div id='markerName'>{marker.name}</div>
-              <div id='markerCoordinates'>
-                {(marker.lat).toFixed(5)},{(marker.lng).toFixed(5)}
-              </div>
-              <div id='markerIndex'
-              style={{
-                color: backgroundColors[getRandomIndex()],
-              }}
-              >
-                {index + 1}
-              </div>
+    <div id='markerListContainer'>
+      <div className='markerListHead'>
+        <h2>
+          Locations selected
+          <span className='markerCount' key={markers.length}>{markers.length}</span>
+        </h2>
+        {/* the rest of the card is one tap away */}
+        {collapsed && <ChevronUp className='markerListHead__more' size={22} strokeWidth={2.6} aria-hidden='true' />}
+        {action}
+      </div>
 
-            </div>
+      <div id='markerList' className='ness-scroll' ref={list} data-below-heading=''>
+        {markers.length === 0 && (
+          <div className='markerEmpty'>
+            <MapPin size={28} strokeWidth={2.2} aria-hidden='true' />
+            <p>{pressToDrop ? 'Press and hold the map to drop a pin' : 'Tap the map to drop a pin'}</p>
+            <p className='ness-sub'>Pick two or more places to compare.</p>
           </div>
+        )}
+
+        {markers.map((marker, index) => (
+          <button
+            type='button'
+            key={marker.id}
+            className={`markers ${selectedId === marker.id ? 'markers--active' : ''}`}
+            onClick={() => onSelect?.(marker)}
+            title='Show on the map'
+          >
+            <div className='markerThumbnail'></div>
+            <div className='markerNameContainer'>
+              {marker.name == null
+                ? <div className='markerName markerName--pending' aria-label='Finding the name'></div>
+                : <div className='markerName'>{marker.name}</div>}
+              <div className='markerCoordinates'>
+                {(marker.lat).toFixed(5)}, {(marker.lng).toFixed(5)}
+              </div>
+            </div>
+            {/* each location keeps its colour for as long as it keeps its place in the list */}
+            <div className='markerIndex' style={{ color: locationColor(index) }} aria-hidden='true'>
+              {index + 1}
+            </div>
+          </button>
         ))}
+
+        {markers.length === 1 && (
+          <div className='markerHint'>Add one more to compare</div>
+        )}
       </div>
     </div>
   );

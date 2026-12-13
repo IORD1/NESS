@@ -1,0 +1,949 @@
+/* ------------------------------------------------------------------
+   Results: who ranks where, why, the headline numbers, every amenity.
+
+   The results column is 75% of a laptop screen but the full width of a
+   phone, so the layout answers to the column's own width (container
+   queries named "results"), not the window's.
+
+   One colour rule runs through all of it: the accent marks the best
+   value in a comparison, everything else is neutral.
+   ------------------------------------------------------------------ */
+
+#resultContainer{
+    --rise-base: 220ms;   /* let the dock start opening before content rises in */
+    --bar-best: var(--ness-accent);
+    --bar-rest: var(--ness-ink-3);
+
+    container: results / inline-size;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 75vw;
+    box-sizing: border-box;
+    /* the top gap belongs to the header below, not to this scroller: a
+       sticky table header then rests flush against the top edge */
+    padding: 0 var(--space-5) var(--space-6);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+#resultsHeader{
+    padding-top: var(--space-5);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    margin-bottom: var(--space-5);
+    animation: ness-rise var(--dur-slow) var(--ease-out) var(--rise-base) backwards;
+}
+
+#resultsHeader .ness-btn{
+    width: auto;
+    flex: none;
+}
+
+.resultsHeader__actions{
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* where these results are saved, or when they are from: its own line */
+.resultsNote{
+    flex: 0 0 100%;
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--ness-text-muted);
+}
+
+#resultsHeading{
+    margin: 0;
+    font-size: var(--text-display);
+    color: var(--ness-ink);
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.rankingHeading{
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-lg);
+    color: var(--ness-ink);
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+
+/* ---- Rankings -------------------------------------------------------- */
+
+#rankingHolder{
+    display: grid;
+    /* wide enough that a name, its class tag and the score never collide */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.resultsChips{
+    position: relative;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 80px;
+    box-sizing: border-box;
+    padding: 0 var(--space-3) 0 62px;
+    overflow: hidden;
+    border: 2px solid var(--ness-line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-chip);
+    color: var(--ness-ink);
+    font-size: 20px;
+    font-weight: 800;
+    text-decoration: none;
+    transition:
+        transform 110ms var(--ease-out),
+        box-shadow 110ms var(--ease-out),
+        border-color var(--dur) ease;
+}
+
+@media (hover: hover) {
+    a.resultsChips:hover{
+        border-color: var(--ness-ink-3);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 0 var(--ness-ink-3);
+    }
+
+    a.resultsChips:hover .rankingLink{
+        opacity: 1;
+        transform: none;
+    }
+}
+
+a.resultsChips:active{
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--ness-ink-3);
+    transition-duration: 50ms;
+}
+
+.rankingIndex{
+    font-family: var(--font-display);
+    position: absolute;
+    left: 6px;
+    bottom: 16px;
+    font-size: 80px;
+    line-height: 0px;
+    rotate: 10deg;
+    color: var(--ness-ink-3);
+    pointer-events: none;
+}
+
+/* the winner wears the accent */
+.resultsChips--top .rankingIndex{
+    color: var(--ness-accent);
+}
+
+.rankingImage{
+    flex: none;
+    height: 85%;
+    width: auto;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background-color: white;
+    border-radius: var(--radius-sm);
+}
+
+.rankingImage>img{
+    display: block;
+    height: 100%;
+    width: 100%;
+    max-width: none;
+    object-fit: cover;
+}
+
+.rankingText{
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    /* leaves the bottom-right corner to the score */
+    padding-right: 68px;
+}
+
+.rankingName{
+    max-width: 100%;
+    font-size: 18px;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+/* with a class tag under it, the name gets one line */
+.rankingName--oneLine{
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.rankingLink{
+    display: inline-block;
+    vertical-align: -2px;
+    margin-left: 4px;
+    color: var(--ness-ink-3);
+    opacity: 0;
+    transform: translate(-3px, 3px);
+    transition: opacity var(--dur) ease, transform var(--dur) var(--ease-out);
+}
+
+.rankingScore{
+    font-family: var(--font-display);
+    position: absolute;
+    right: 10px;
+    bottom: 16px;
+    font-size: 40px;
+    line-height: 0px;
+    color: rgba(63, 58, 58, 0.5);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.rankingClass{
+    padding: 0 6px;
+    border: 1px solid var(--ness-ink-3);
+    border-radius: var(--radius-xs);
+    color: rgba(63, 58, 58, 0.74);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+
+/* ---- Cards ----------------------------------------------------------- */
+
+#plotGrid{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-5);
+}
+
+.plotContainers--full{
+    grid-column: 1 / -1;
+}
+
+/* the four headline numbers: one row when the column is wide, two by two otherwise */
+@container results (min-width: 860px) {
+    #plotGrid{
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.plotContainers{
+    /* when this card finishes arriving; the bars inside wait for it */
+    --enter: calc(var(--rise-base, 0ms) + var(--i, 0) * 60ms + 160ms);
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    box-sizing: border-box;
+    padding: var(--space-4);
+    background-color: #d1cfcf;
+    background-image: linear-gradient(312.25deg, #d1cfcf 0%,rgba(255, 255, 255, 0.301) 66.19%);
+    border: 3px solid darkgrey;
+    border-radius: var(--radius-md);
+    box-shadow: rgba(0, 0, 0, 0.1) 0px 10px 50px;
+}
+
+.plotContainers__head{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+}
+
+.plotContainers__titles{
+    flex: 1 1 12em;
+    min-width: 0;
+}
+
+.plotContainers__body{
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.chartEmpty{
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--ness-text-muted);
+}
+
+@keyframes bar-grow {
+    from { width: 0; }
+}
+
+
+/* ---- "Why this ranking" ---------------------------------------------- */
+
+#promptResults{
+    width: 100%;
+}
+
+.summarySkeleton{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--space-1) 0;
+}
+
+.summarySkeleton>span{
+    display: block;
+    height: 12px;
+    border-radius: var(--radius-xs);
+    background-image: linear-gradient(90deg, rgba(39, 35, 35, 0.08) 25%, rgba(39, 35, 35, 0.18) 37%, rgba(39, 35, 35, 0.08) 63%);
+    background-size: 400% 100%;
+    animation: ness-shimmer 1.4s ease infinite;
+}
+
+.summarySkeleton>span:nth-child(1){ width: 62%; }
+.summarySkeleton>span:nth-child(2){ width: 100%; }
+.summarySkeleton>span:nth-child(3){ width: 94%; }
+.summarySkeleton>span:nth-child(4){ width: 71%; }
+
+.summaryError{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+}
+
+/* A long answer is folded to a preview that fades out; "Read more" opens it. */
+.summaryFold{
+    overflow: hidden;
+    transition: max-height 480ms var(--ease-out);
+}
+
+.summaryFold.is-folded{
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 72px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 72px), transparent);
+}
+
+.markdown-container{
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.6;
+    color: var(--ness-ink);
+    overflow-wrap: anywhere;
+    animation: ness-fade var(--dur-slow) ease both;
+}
+
+.markdown-container > * + *{
+    margin-top: 0.75em;
+}
+
+.markdown-container ul,
+.markdown-container ol{
+    padding-left: 1.25em;
+}
+
+.markdown-container ul{ list-style: disc; }
+.markdown-container ol{ list-style: decimal; }
+
+.markdown-container li + li{
+    margin-top: 0.4em;
+}
+
+.markdown-container li,
+.markdown-container p{
+    break-inside: avoid;
+}
+
+.markdown-container strong{
+    font-weight: 700;
+}
+
+.markdown-container h1,
+.markdown-container h2,
+.markdown-container h3,
+.markdown-container h4{
+    font-size: 1.05em;
+    font-weight: 700;
+    line-height: 1.3;
+    break-after: avoid;
+}
+
+/* With room for it, the opening line runs across the card and the points
+   under it sit in two columns, so the lines stay a comfortable length. */
+@container results (min-width: 640px) {
+    .summaryText .markdown-container{
+        columns: 2;
+        column-gap: var(--space-6);
+    }
+
+    .summaryText .markdown-container > p:first-child{
+        column-span: all;
+        margin-bottom: 0.75em;
+    }
+
+    /* both columns start level under it */
+    .summaryText .markdown-container > p:first-child + *{
+        margin-top: 0;
+    }
+}
+
+.summaryFoot{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-3);
+}
+
+.summaryNote{
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--ness-ink-2);
+}
+
+.summaryMore{
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px 3px 12px;
+    border: 2px solid var(--ness-line);
+    border-radius: 999px;
+    background-color: var(--ness-raised);
+    box-shadow: 0 2px 0 var(--ness-ink-3);
+    color: var(--ness-ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: transform 110ms var(--ease-out), box-shadow 110ms var(--ease-out), border-color var(--dur) ease;
+}
+
+.summaryMore>svg{
+    transition: rotate var(--dur) var(--ease-out);
+}
+
+.summaryMore[aria-expanded="true"]>svg{
+    rotate: 180deg;
+}
+
+@media (hover: hover) {
+    .summaryMore:hover{
+        border-color: var(--ness-ink-3);
+    }
+}
+
+.summaryMore:active{
+    transform: translateY(2px);
+    box-shadow: 0 0 0 var(--ness-ink-3);
+}
+
+
+/* ---- Headline numbers ------------------------------------------------ */
+
+.metricCard{
+    padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+/* bars sit on the card's floor, so a row of cards lines up even when one
+   caption wraps */
+.metricCard .plotContainers__body{
+    justify-content: flex-end;
+}
+
+.metricCard .rankingHeading{
+    font-size: 17px;
+}
+
+.metricCard .ness-sub{
+    margin-top: 1px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.barList{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* name and value on one line, the bar under them at the card's full width */
+.barList__row{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 5px var(--space-2);
+}
+
+.barList__name{
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.barList__value{
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ness-ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.barList__track{
+    grid-column: 1 / -1;
+    height: 10px;
+}
+
+.barList__bar{
+    display: block;
+    width: calc(var(--v, 0) * 100%);
+    height: 100%;
+    border-radius: 0 5px 5px 0;
+    background-color: var(--bar-rest);
+    animation: bar-grow 700ms var(--ease-out) backwards;
+    animation-delay: calc(var(--enter) + var(--r, 0) * 90ms);
+}
+
+.barList__row.is-best .barList__bar{
+    background-color: var(--bar-best);
+}
+
+.barList__row.is-best .barList__value{
+    color: var(--ness-ink);
+    font-weight: 800;
+}
+
+
+/* ---- Amenities table ------------------------------------------------- */
+
+/* (the Places / Score impact switch is the shared .segmented in index.css) */
+
+/* Once the page has arrived (or the switch has been used) bars that are
+   drawn again start straight away instead of waiting for an entrance. */
+#plotGrid.is-settled .plotContainers,
+.amenityCard--switched{
+    --enter: 0ms;
+}
+
+.amenityLegend{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--ness-ink-2);
+}
+
+.amenityLegend__swatch{
+    flex: none;
+    width: 16px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--bar-best);
+}
+
+.amenityLegend__swatch--minus{
+    margin-left: var(--space-3);
+    border: 2px solid var(--bar-rest);
+    background-color: transparent;
+}
+
+.amenityTable{
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-sm);
+    line-height: 1.25;
+}
+
+.amenityTable th,
+.amenityTable td{
+    padding: 7px var(--space-2);
+    text-align: left;
+    vertical-align: middle;
+    font-weight: inherit;
+}
+
+.amenityTable th:first-child{
+    padding-left: 0;
+}
+
+.amenityTable th:last-child,
+.amenityTable td:last-child{
+    padding-right: 0;
+}
+
+/* The column names stay in view while the rows scroll under them. */
+.amenityTable thead th{
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
+    overflow: hidden;
+    border-bottom: 2px solid var(--ness-line);
+    background-color: #d9d7d7;
+    color: var(--ness-ink-2);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    vertical-align: bottom;
+}
+
+/* widths come from this first row; the locations share what is left */
+.amenityTable thead th:first-child{
+    width: 196px;
+}
+
+.amenityTable thead th.amenityTable__weight{
+    width: 112px;
+}
+
+.amenityTable thead th.amenityTable__place{
+    color: var(--ness-ink);
+    font-size: var(--text-sm);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+/* a location's column: its rank, as on the chips above, then its name
+   (the outer box only measures the column; a box can't restyle itself) */
+.placeHead{
+    container-type: inline-size;
+    display: block;
+}
+
+.placeHead__in{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.placeHead__rank{
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--radius-xs);
+    background-color: var(--ness-ink-3);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.amenityTable__place--top .placeHead__rank{
+    background-color: var(--ness-accent);
+}
+
+.placeHead__name{
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.amenityTable tbody th{
+    font-weight: 600;
+    overflow-wrap: break-word;
+}
+
+.amenityTable tbody tr + tr > *{
+    border-top: 1px solid rgba(39, 35, 35, 0.08);
+}
+
+@media (hover: hover) {
+    .amenityTable tbody tr:hover > *{
+        background-color: rgba(39, 35, 35, 0.05);
+    }
+}
+
+.amenityTable tfoot > tr > *{
+    padding-top: 10px;
+    border-top: 2px solid var(--ness-line);
+    font-weight: 800;
+}
+
+/* number first, so the numbers line up down the column; then its bar */
+.amenityCell{
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.amenityCell__num{
+    flex: none;
+    width: 5ch;
+    color: var(--ness-ink-2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.amenityCell.is-lead .amenityCell__num,
+.amenityTable tfoot .amenityCell__num{
+    color: var(--ness-ink);
+    font-weight: 800;
+}
+
+.amenityCell__track{
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 12px;
+}
+
+.amenityCell__bar{
+    display: block;
+    width: calc(var(--v, 0) * 100%);
+    min-width: 2px;
+    height: 100%;
+    box-sizing: border-box;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--bar-rest);
+    animation: bar-grow 600ms var(--ease-out) backwards;
+    animation-delay: calc(var(--enter) + var(--r, 0) * 16ms);
+}
+
+.amenityCell.is-lead .amenityCell__bar{
+    background-color: var(--bar-best);
+}
+
+/* a line that takes points off the score: outlined instead of filled */
+.amenityCell__bar.is-negative{
+    min-width: 6px;
+    border: 2px solid var(--bar-rest);
+    background-color: transparent;
+}
+
+.amenityCell.is-lead .amenityCell__bar.is-negative{
+    border-color: var(--bar-best);
+    background-color: transparent;
+}
+
+/* Too many locations for bars: the numbers alone still make the table.
+   They line up on the right under a stacked heading, and the largest in a
+   row takes the accent the bar would have had. */
+@container (max-width: 92px) {
+    .amenityCell__track{
+        display: none;
+    }
+
+    .amenityCell__num{
+        flex: 1 1 auto;
+        width: auto;
+    }
+
+    .amenityCell.is-lead .amenityCell__num{
+        color: var(--ness-accent);
+    }
+
+    .placeHead__in{
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+    }
+
+    .placeHead__name{
+        -webkit-line-clamp: 3;
+        font-size: 10.5px;
+        letter-spacing: -0.01em;
+        max-width: 100%;
+        font-weight: 600;
+        text-align: right;
+    }
+}
+
+.weightCell{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.weightCell__num{
+    flex: none;
+    width: 5.5ch;
+    color: var(--ness-ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.weightCell__track{
+    flex: 1 1 auto;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background-color: rgba(39, 35, 35, 0.1);
+}
+
+.weightCell__bar{
+    display: block;
+    width: calc(var(--v, 0) * 100%);
+    height: 100%;
+    box-sizing: border-box;
+    border-radius: 3px;
+    background-color: var(--ness-ink-3);
+}
+
+.weightCell__bar.is-negative{
+    border: 1.5px solid var(--ness-ink-3);
+    background-color: transparent;
+}
+
+.amenityNone{
+    padding-top: var(--space-3);
+    border-top: 2px dashed var(--ness-line);
+}
+
+.amenityNone>ul{
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.poiTag{
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border: 2px solid var(--ness-line);
+    border-radius: 999px;
+    background-color: var(--ness-raised);
+    color: var(--ness-ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+
+/* ---- Phones ---------------------------------------------------------- */
+
+/* the dock sits under the map here (see mapMobile.css) and is 75% of the
+   screen's height while the results are showing */
+@media only screen and (max-width: 768px) {
+    #resultContainer{
+        top: auto;
+        left: 0;
+        width: 100%;
+        height: 75vh;
+        height: 75dvh;
+        padding: 0 var(--space-4) var(--space-6);
+    }
+
+    /* heading, "New comparison" and the profile button share one row */
+    #resultsHeader{
+        gap: var(--space-1) var(--space-2);
+        margin-bottom: var(--space-4);
+    }
+
+    #resultsHeading{
+        font-size: 30px;
+    }
+
+    .resultsHeader__actions{
+        gap: var(--space-2);
+    }
+
+    #resultsHeader .ness-btn{
+        padding: 0 var(--space-3);
+        font-size: 13px;
+    }
+
+    #resultsHeader .profileButton{
+        width: 40px;
+        height: 40px;
+    }
+}
+
+
+@container results (max-width: 560px) {
+    #plotGrid{
+        gap: var(--space-3);
+    }
+
+    .plotContainers,
+    .metricCard{
+        padding: var(--space-3);
+    }
+
+    .barList__name,
+    .barList__value{
+        font-size: 13px;
+    }
+
+    /* the weight column makes room for the locations */
+    .amenityTable .amenityTable__weight{
+        display: none;
+    }
+
+    .amenityTable thead th:first-child{
+        width: 36%;
+    }
+
+    .amenityTable{
+        font-size: 13px;
+    }
+
+    .amenityTable th,
+    .amenityTable td{
+        padding-left: var(--space-1);
+        padding-right: var(--space-1);
+    }
+
+    .amenityCell{
+        gap: 6px;
+    }
+
+    .amenityCell__num{
+        width: 4.5ch;
+    }
+}

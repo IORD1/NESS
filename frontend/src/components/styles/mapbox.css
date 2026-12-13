@@ -1,0 +1,286 @@
+/* The Mapbox map (components/MapboxMap.jsx): its pins, and the card that opens
+   on one. The map's own colours are Mapbox's standard style, untouched. */
+
+.nessMapbox{
+    position: relative;
+    /* Mapbox's layers (controls, popups, pins) are ordered among themselves,
+       and all of them stay under the list of pins and the radius button */
+    isolation: isolate;
+    width: 100%;
+    height: 100%;
+    /* what shows until the map's first tiles arrive */
+    background-color: var(--ness-surface);
+}
+
+.nessMapbox__map{
+    width: 100%;
+    height: 100%;
+}
+
+.nessMapbox__state{
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+}
+
+
+/* ---- A pin ------------------------------------------------------------ */
+
+/* 24 by 32 drawn at 1.25x, with a unit of room all round for the outline.
+   Only the pin's shape takes clicks: a tap beside its tip drops a new pin. */
+.nessPin{
+    width: 32.5px;
+    height: 42.5px;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+    /* over the labelled pins of the places found around it */
+    z-index: 2;
+}
+
+.nessPin svg{
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 1px 2px rgba(22, 22, 22, 0.35));
+}
+
+.nessPin path{
+    fill: var(--pin-color, var(--ness-accent));
+    stroke: var(--ness-ink);
+    stroke-width: 1.2;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+/* centred on the round head of the pin */
+.nessPin__number{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 32.5px;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 32.5px;
+    text-align: center;
+    color: #ffffff;
+    pointer-events: none;
+}
+
+.nessPin:focus{
+    outline: none;
+}
+
+.nessPin:focus-visible path{
+    stroke: var(--ness-accent);
+    stroke-width: 2.4;
+}
+
+
+/* ---- The card on a pin (.pinCard, in map.css, sits inside) ------------- */
+
+.nessPinPopup .mapboxgl-popup-content{
+    padding: 12px;
+    border-radius: 10px;
+    box-shadow:
+        0 0 0 1px rgba(39, 35, 35, 0.08),
+        0 2px 4px rgba(22, 22, 22, 0.12),
+        0 10px 24px rgba(22, 22, 22, 0.2);
+}
+
+/* the name keeps clear of the close button */
+.nessPinPopup .pinCard__head{
+    padding-right: 24px;
+}
+
+.nessPinPopup .mapboxgl-popup-close-button{
+    top: 4px;
+    right: 4px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--ness-ink-3);
+}
+
+.nessPinPopup .mapboxgl-popup-close-button:hover{
+    background-color: rgba(39, 35, 35, 0.08);
+    color: var(--ness-ink);
+}
+
+
+/* ---- Cities to start in (components/MapCities.jsx) --------------------- */
+
+/* A row of chips along the foot of the map, in its middle: above Mapbox's
+   credits and clear of the zoom buttons in the corner. On a narrow window
+   they run on to a second row. A phone has no room for them: none there. */
+.nessCities{
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    z-index: 3;
+    width: max-content;
+    max-width: calc(100% - 180px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    transform: translateX(-50%);
+    /* the map between the chips can still be dragged and clicked */
+    pointer-events: none;
+}
+
+.nessCities__city{
+    height: 38px;
+    padding: 0 14px;
+    border: 2px solid var(--ness-line);
+    border-radius: var(--radius-md);
+    background-color: var(--ness-raised);
+    box-shadow: var(--shadow-chip), 0 6px 16px rgba(0, 0, 0, 0.22);
+    color: var(--ness-ink);
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+    transition:
+        transform 110ms var(--ease-out),
+        box-shadow 110ms var(--ease-out),
+        border-color var(--dur) ease;
+    /* they come up one after the other, once the map is there */
+    animation: ness-city-in var(--dur-slow) var(--ease-out) backwards;
+    animation-delay: calc(500ms + var(--order, 0) * 45ms);
+}
+
+.nessCities__city:hover{
+    border-color: var(--ness-ink-3);
+}
+
+.nessCities__city:active{
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--ness-ink-3), 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.nessCities__city:focus-visible{
+    outline: 2px solid var(--ness-accent);
+    outline-offset: 2px;
+}
+
+@keyframes ness-city-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nessCities__city{
+        animation: none;
+    }
+}
+
+
+/* ---- While a comparison is counted (lib/mapboxTour.js) ----------------- */
+
+/* The map is the show: the list of pins, the radius button and the zoom
+   buttons step out until the results are in. (Mapbox's logo and credits stay.) */
+#mapContainer.is-comparing #pickerCard,
+#mapContainer.is-comparing #setRadiusButton,
+#mapContainer.is-comparing .mapboxgl-ctrl-group{
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur) ease;
+}
+
+/* A place that was found: a round badge with its tip on the place, and the
+   place's name under it. The marker itself has no size; both hang off it. */
+.nessSpot{
+    width: 0;
+    height: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.nessSpot__body{
+    position: relative;
+}
+
+.nessSpot__body--leaving{
+    opacity: 0;
+    transition: opacity 240ms ease;
+}
+
+.nessSpot__badge{
+    position: absolute;
+    left: -17px;
+    bottom: 8px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background-color: #ffffff;
+    color: var(--spot-color, var(--ness-accent));
+    filter: drop-shadow(0 2px 3px rgba(22, 22, 22, 0.4));
+    /* it grows out of the place it marks */
+    transform-origin: 50% calc(100% + 8px);
+    animation: ness-spot-in 420ms var(--ease-spring) both;
+}
+
+/* the tip */
+.nessSpot__badge::after{
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    border-radius: 0 0 3px 0;
+    background-color: #ffffff;
+    transform: rotate(45deg);
+    z-index: -1;
+}
+
+.nessSpot__label{
+    position: absolute;
+    left: 0;
+    top: 5px;
+    max-width: 150px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background-color: rgba(39, 35, 35, 0.92);
+    box-shadow: 0 1px 3px rgba(22, 22, 22, 0.3);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translateX(-50%);
+    animation: ness-spot-name 300ms ease 140ms both;
+}
+
+@keyframes ness-spot-in {
+    from { opacity: 0; transform: scale(0.2); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes ness-spot-name {
+    from { opacity: 0; transform: translate(-50%, -5px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nessSpot__badge,
+    .nessSpot__label{
+        animation: none;
+    }
+}

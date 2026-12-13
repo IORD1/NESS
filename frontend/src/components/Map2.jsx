@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   GoogleMap,
-  useLoadScript,
   Marker,
-  InfoWindow,
+  InfoWindowF,
 } from "@react-google-maps/api";
-import keys from "../keys.json";
+import { AlertTriangle } from "lucide-react";
+import keys from "@/lib/keys";
 import MarkerList from "./MarkerList";
 import "./styles/map.css";
 import "./styles/mapMobile.css";
@@ -14,635 +15,924 @@ import ButtonLight from "./ButtonLight";
 // import poiShort from './assests/poiTemp.json';
 import poiShort from "./assests/poiShort.json";
 import locatoinDataTest from "../../../Temporary/testLocationData.json";
-import BarChart from "./graphs/AmmenityBarPlot.jsx";
-import RadarChat from "./graphs/WeightsRadialPlot.jsx";
-import ResultHistogram from "./graphs/ResultHistogram.jsx";
-// import ResultMeter from './graphs/AirQualityMeter.jsx';
-import AirQualityChart from "./graphs/BasicAirQuality.jsx";
-import TrafficPlot from "./graphs/TrafficPlot.jsx";
-import RealEsateRatePlot from "./graphs/RealEstateRatePlot.jsx";
-// import { CSVLink } from 'react-json-csv'; // Or use Papa or xlsx components
-// const { GoogleGenerativeAI } = require("@google/generative-ai");
-import { GoogleGenerativeAI } from "@google/generative-ai";
-const genAI = new GoogleGenerativeAI(keys.genAiKey);
-import MarkDownView from "./MarkDownView.jsx";
+import Results from "./Results";
 import { Button } from "./ui/button";
-import { Drawer } from "./ui/drawer";
+import { ToastAction } from "./ui/toast";
+import { useToast } from "./ui/use-toast";
 import { SetRadius } from "./SetRadius";
-import { AlertSaved } from "./AlertSaved";
-import PoiList from "./PoiList";
-import { Cross2Icon } from "@radix-ui/react-icons";
+import Loader from "./Loader";
+import PickerCard from "./PickerCard";
+import ProfileButton from "./ProfileButton";
+import RadiusRing from "./RadiusRing";
+import { API_BASE, getJson, isSignedOut, postJson, requestJson } from "@/lib/api";
+import { formatWhen } from "@/lib/format";
+import { locationColor } from "@/lib/locationColors";
+import { flyToArea, leanWithZoom } from "@/lib/mapCamera";
+import {
+  bringPinIntoView,
+  controlPlacement,
+  placeUnder,
+  roomTakenByList,
+  screenLens,
+  useLongPress,
+  useMapInUse,
+  usePhoneLayout,
+} from "@/lib/mapLayout";
+import { MAP_PROVIDER, useMapScript } from "@/lib/mapProvider";
+import { useNessNavigate } from "@/lib/navigate";
+
+// Mapbox or Google draws the map: lib/mapProvider.js says which, and how to go
+// back to Google Maps. The Mapbox map and its library are only fetched when
+// Mapbox is the one.
+const USE_MAPBOX = MAP_PROVIDER === "mapbox";
+const MapboxMap = React.lazy(() => import("./MapboxMap"));
 
 const center = {
   lat: 18.5204,
   lng: 73.8567,
 };
 
-const Map2 = (props) => {
-  const [libraries] = useState(["places"]);
+const mapContainerStyle = {
+  width: "100%",
+  height: "100%",
+};
 
-  const [markers, setMarkers] = useState([]);
-  const [selectedMarker, setSelectedMarker] = useState(null);
-  const [mapWidth, setMapWdith] = useState("75vw");
-  const [mapHeight, setMapHeight] = useState("100vh");
-  const [resultAvailable, setResultAvailable] = useState(false);
-  const [results, setResults] = useState({});
-  let [rankingIndex, setRankingIndex] = useState(1);
-  const [enlarged, setEnlarged] = useState(false);
-  const [promptResutl, setPromtResult] = useState("");
+const mapOptions = {
+  mapTypeControl: false,
+  // the map already fills the screen, and Google's full screen would leave the
+  // list of pins and the radius button behind
+  fullscreenControl: false,
+  // a tap on a shop or landmark icon should drop a pin, not open Google's own card
+  clickableIcons: false,
+  // 3D view. A vector map can tilt and rotate, and draws buildings in 3D once
+  // zoomed in. Google caps the tilt by zoom (30° at the city overview, 67.5° from
+  // zoom 16), so asking for the maximum makes the view lean over as you zoom in.
+  // Without hardware WebGL, Google falls back to the flat map on its own.
+  renderingType: "VECTOR",
+  tilt: 67.5,
+  tiltInteractionEnabled: true,
+  headingInteractionEnabled: true,
+  // The map's colours, and which places get an icon, come from a Google Cloud
+  // map style (google-map-style.json) linked to this map ID: a 3D map cannot be
+  // styled from code. Without an ID the map keeps Google's standard look.
+  ...(keys.googleMapId ? { mapId: keys.googleMapId } : {}),
+};
 
-  const { isLoaded, loadError } = useLoadScript({
-    googleMapsApiKey: keys.googleMapsApiKey,
-    libraries,
+const DEFAULT_RADIUS = 1000;
+// The most places TomTom returns for one amenity search, so a count this
+// high means "this many or more".
+const AMENITY_LIMIT = 100;
+
+// The question put to the AI: the ranking, every number behind it, and a
+// tight shape for the answer so it fits its card instead of filling the page.
+function buildPrompt(result, radius) {
+  const ranked = result.results
+    .map((entry, i) => `${i + 1}. ${entry.index} (score ${Number(entry.value).toFixed(1)})`)
+    .join(", ");
+
+  const names = result.namesOfAmmenites ?? [];
+  const places = (result.givenOrder ?? []).map((name, at) => {
+    const counts = [];
+    // the last three entries are air quality, real estate and traffic, given separately below
+    for (let i = 0; i < Math.min(27, names.length); i++) {
+      counts.push(`${names[i]} ${result.ammenitiesList?.[at]?.[i] ?? 0}`);
+    }
+    return (
+      `- ${name}: ${counts.join(", ")}. ` +
+      `Air quality index ${result.airQuality?.[at]} (lower is better). ` +
+      `Real estate ${result.realEstateRates?.[at]} rupees per square foot. ` +
+      `Traffic ${result.avgJamFactor?.[at]} minutes lost per km of driving at weekday peak hours, ` +
+      `compared with an empty road (lower is better).`
+    );
   });
 
-  const ammenitiData = { results: [] };
+  return [
+    "You are explaining the result of a neighbourhood comparison to someone choosing where to live.",
+    `Ranking, best first (a higher score is better): ${ranked}.`,
+    `The data for each place follows. Amenity counts are the places found within ${radius} metres; ` +
+      `the search stops at ${AMENITY_LIMIT}, so a count of ${AMENITY_LIMIT} means "${AMENITY_LIMIT} or more".`,
+    places.join("\n"),
+    "Write the explanation in Markdown, in exactly this shape:",
+    "1. One sentence in bold that names the top-ranked place and the main reason it ranks first.",
+    "2. Three or four bullet points. Start each with a bold label of two or three words, then compare the places using the actual numbers.",
+    '3. One last bullet point that starts with "**Trade-off:**" and says where a lower-ranked place does better. Leave it out if there is none.',
+    "No headings, no introduction and no conclusion. Keep the whole answer under 120 words and use only the numbers given above.",
+  ].join("\n\n");
+}
 
-  const mapContainerStyle = {
-    width: mapWidth,
-    height: mapHeight,
-    transition: "all 1s ease-in-out",
-  };
+// Pin outline, 24 wide by 32 tall with the tip at the bottom centre. Drawn at
+// 1.25x it stands 40px tall, which the pin card's offset above it relies on.
+const PIN_PATH = "M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z";
 
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+// A numbered pin in its location's colour, the one its row in the list and its
+// bars in the charts use. Memoised so the map is only touched when this pin
+// changes, not on every re-render of the screen (progress ticks, typing, ...).
+const PinMarker = React.memo(function PinMarker({ id, lat, lng, name, number, onSelect }) {
+  const position = useMemo(() => ({ lat, lng }), [lat, lng]);
+  const icon = useMemo(
+    () => ({
+      path: PIN_PATH,
+      fillColor: locationColor(number - 1),
+      fillOpacity: 1,
+      strokeColor: "#272323",
+      strokeWeight: 1.5,
+      scale: 1.25,
+      anchor: new window.google.maps.Point(12, 32),
+      labelOrigin: new window.google.maps.Point(12, 12),
+    }),
+    [number]
+  );
+  const label = useMemo(
+    () => ({ text: String(number), color: "#ffffff", fontWeight: "700", fontSize: "13px" }),
+    [number]
+  );
+  return (
+    <Marker
+      position={position}
+      icon={icon}
+      label={label}
+      title={name ?? undefined}
+      onClick={() => onSelect({ id, lat, lng })}
+    />
+  );
+});
+
+// Brings every pin into view (for a comparison opened from the profile,
+// whose pins may be anywhere).
+function frameMarkers(map, pins) {
+  try {
+    if (pins.length === 1) {
+      map.setCenter({ lat: pins[0].lat, lng: pins[0].lng });
+      map.setZoom(14);
+      return;
+    }
+    const bounds = new window.google.maps.LatLngBounds();
+    pins.forEach((pin) => bounds.extend({ lat: pin.lat, lng: pin.lng }));
+    map.fitBounds(bounds, 56);
+  } catch (error) {
+    console.error("Could not frame the pins:", error);
   }
+}
 
-  function openPreferences() {
-    window.open(`${window.location.origin}/preferences`, "_self");
-    // window.open('http://localhost:5173/preferences', '_self');
-  }
+/**
+ * The map screen. Through its ref it offers showSavedRun(run), which puts a
+ * comparison from the user's history back on screen (the profile uses it).
+ */
+const Map2 = React.forwardRef(function Map2(props, ref) {
+  const [libraries] = useState(["places"]);
 
+  // { id, lat, lng, name } — name is null while it is being looked up
+  const [markers, setMarkers] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [resultAvailable, setResultAvailable] = useState(false);
+  const [results, setResults] = useState(null);
+  // goes up with every set of results shown, so each one arrives afresh
+  const [resultsVersion, setResultsVersion] = useState(0);
+  // AI explanation of the ranking: idle | loading | done | error
+  const [summary, setSummary] = useState({ status: "idle", text: "" });
+  const [radius, setRadius] = useState(DEFAULT_RADIUS);
+  // the radius the results on screen were counted with
+  const [comparedRadius, setComparedRadius] = useState(DEFAULT_RADIUS);
+  // Where the results on screen live in the user's history: `id` once they
+  // are saved, and `at` (a date) when they were opened from the history.
+  const [savedRun, setSavedRun] = useState({ id: null, at: null });
+
+  const nextMarkerId = useRef(1);
+  const mapRef = useRef(null);
+  // The Mapbox map's camera (see MapboxMap.jsx), when Mapbox draws the map.
+  // mapRef is Google's map and stays empty then.
+  const mapboxRef = useRef(null);
+  // The map's element, the floating list of pins over it, and Google's way of
+  // telling where a pin is on screen: what a camera move has to know to keep
+  // clear of the list (see lib/mapLayout.js).
+  const paneRef = useRef(null);
+  const pickerRef = useRef(null);
+  const lensRef = useRef(null);
+  // The newest pin and the moment its ring may start growing (see dropPin).
+  const ringStart = useRef({ id: null, at: 0 });
+  const lastPrompt = useRef("");
+  const resultsRef = useRef(null);
+  // the run a finished summary belongs to, and which request for one is the latest
+  const runIdRef = useRef(null);
+  const summaryTicket = useRef(0);
+  // pins waiting to be brought into view (see showSavedRun)
+  const frameTimer = useRef(null);
+  const pendingFrame = useRef(null);
+
+  const { toast } = useToast();
+  const go = useNessNavigate();
+  const navigate = useNavigate();
+
+  // Google's script, when Google draws the map. Mapbox has nothing to wait for.
+  const { isLoaded, loadError } = useMapScript(libraries);
+
+  const selectedMarker = markers.find((marker) => marker.id === selectedId) ?? null;
+  const selectedIndex = selectedMarker ? markers.indexOf(selectedMarker) : -1;
+  const selectedLat = selectedMarker?.lat;
+  const selectedLng = selectedMarker?.lng;
+  const infoWindowPosition = useMemo(
+    () => (selectedLat == null ? null : { lat: selectedLat, lng: selectedLng }),
+    [selectedLat, selectedLng]
+  );
+  // Lift the card above the pin's head instead of covering it. Google would
+  // pan the map to fit the card inside it, list or no list in the way, so the
+  // room is made here instead (see showPin).
+  const infoWindowOptions = useMemo(
+    () =>
+      isLoaded && !USE_MAPBOX
+        ? { pixelOffset: new window.google.maps.Size(0, -40), disableAutoPan: true }
+        : undefined,
+    [isLoaded]
+  );
+
+  // Google's own buttons keep clear of the floating list.
+  const phoneLayout = usePhoneLayout();
   useEffect(() => {
-    const handleResize = () => {
-      // Update map width based on viewport width
-      if (resultAvailable) {
-        setMapWdith(window.innerWidth <= 768 ? "100vw" : "25vw");
-      } else {
-        setMapWdith(window.innerWidth <= 768 ? "100vw" : "75vw");
-      }
+    mapRef.current?.setOptions(controlPlacement(phoneLayout));
+  }, [phoneLayout]);
 
-      const refreshBackend = async () => {
-        // const response = await fetch("https://ness-cpww.onrender.com/refreshBackend");
-        const response = await fetch("http://localhost:5000/refreshBackend");
-        console.log(response);
-      }
+  // On a phone the list steps aside while the map is being dragged or zoomed,
+  // so the map has the screen. It is back a moment after the map is let go,
+  // and at once when a pin is dropped or tapped (releaseMap).
+  const [mapInUse, releaseMap] = useMapInUse(paneRef, phoneLayout && isLoaded && !resultAvailable);
+  const listMinimized = phoneLayout && mapInUse;
 
-      refreshBackend();
-
-
-      // refreshBackend();
-    };
-
-    // Add event listener for window resize
-    window.addEventListener("resize", handleResize);
-
-    // Call handleResize once initially to set the correct map width
-    handleResize();
-
-    // Remove event listener on component unmount
-    return () => window.removeEventListener("resize", handleResize);
+  // Moves the map so that a pin's card is whole and clear of the list.
+  const showPin = useCallback((pin, toCentre) => {
+    if (USE_MAPBOX) {
+      mapboxRef.current?.showPin(pin, toCentre);
+      return;
+    }
+    bringPinIntoView(
+      { map: mapRef.current, lens: lensRef.current, pane: paneRef.current, card: pickerRef.current },
+      pin,
+      toCentre
+    );
   }, []);
 
-  const isButtonDisabled = markers.length < 2;
+  // A pin tapped on the map: open its card, moving the map only if it must.
+  const handlePinSelect = useCallback(
+    (pin) => {
+      releaseMap();
+      setSelectedId(pin.id);
+      showPin(pin, false);
+    },
+    [showPin, releaseMap]
+  );
+
+  // The preferences live in the profile, which opens over this screen: the
+  // pins stay where they are while they are changed.
+  function openPreferences() {
+    navigate("/profile", { state: { overMap: true, tab: "preferences" } });
+  }
+
+  // Start every visit from the backend's defaults (radius and weights accumulator).
+  useEffect(() => {
+    fetch(`${API_BASE}/refreshBackend`).catch((error) => {
+      console.error("Could not reach the backend:", error);
+    });
+  }, []);
+
+  useEffect(() => () => clearTimeout(frameTimer.current), []);
+
+  useImperativeHandle(ref, () => ({ showSavedRun }));
+
+  // When the results slide in, start them from the top.
+  useEffect(() => {
+    if (resultAvailable) resultsRef.current?.scrollTo?.({ top: 0 });
+  }, [resultAvailable]);
+
+  const namesPending = markers.some((marker) => marker.name == null);
+  const isButtonDisabled = markers.length < 2 || namesPending || props.isLoading;
   const handleClick = () => {
     if (!isButtonDisabled) {
-      console.log("analyzing");
       getData();
     }
   };
 
   async function run(prompt) {
-    const model = genAI.getGenerativeModel({ model: "gemini-pro" });
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const text = response.text();
-    console.log(text);
-    setPromtResult(text);
+    // An answer that arrives after the screen has moved on (a new comparison,
+    // or a retry) is not shown, but it is still saved with the run it is about.
+    const runId = runIdRef.current;
+    const ticket = ++summaryTicket.current;
+    lastPrompt.current = prompt;
+    setSummary({ status: "loading", text: "" });
+    try {
+      // the backend asks the AI: its key is kept there, not in the app
+      const { ok, status, data } = await postJson("/api/v1/summary", { prompt });
+      if (!ok || typeof data.text !== "string" || !data.text) {
+        throw new Error(`The summary answered ${status}`);
+      }
+      const text = data.text;
+      if (runId && text) saveSummary(runId, text);
+      if (ticket === summaryTicket.current) setSummary({ status: "done", text });
+    } catch (error) {
+      console.error("Could not generate the summary:", error);
+      if (ticket === summaryTicket.current) setSummary({ status: "error", text: "" });
+    }
   }
 
-  async function getData2() {
-    // run();
-    await postDataToBackend(locatoinDataTest);
-    console.log("got back here");
+  // Keeps the explanation with the run in the user's history, so opening the
+  // run again does not have to ask the AI a second time. Nothing on screen
+  // depends on it.
+  async function saveSummary(runId, text) {
+    try {
+      const { ok, status } = await requestJson("PATCH", `/api/v1/runs/${runId}`, { summary: text });
+      if (!ok) console.warn(`Saving the summary answered ${status}`);
+    } catch (error) {
+      console.error("Could not save the summary:", error);
+    }
+  }
+
+  // Puts a comparison from the user's history (GET /api/v1/runs/<id>) back on
+  // screen: its pins on the map and its results in the dock.
+  function showSavedRun(savedComparison) {
+    const pins = (Array.isArray(savedComparison.locations) ? savedComparison.locations : [])
+      .map((place, index) => ({
+        id: index + 1,
+        lat: Number(place.lat),
+        lng: Number(place.lng),
+        name: place.name ?? `Pin ${index + 1}`,
+      }))
+      .filter((pin) => Number.isFinite(pin.lat) && Number.isFinite(pin.lng));
+    const savedRadius = Number(savedComparison.radius) || DEFAULT_RADIUS;
+    const wasShowingResults = resultAvailable;
+
+    nextMarkerId.current = pins.length + 1;
+    runIdRef.current = savedComparison.id ?? null;
+    setMarkers(pins);
+    setSelectedId(null);
+    setResults(savedComparison.result);
+    setResultsVersion((version) => version + 1);
+    setComparedRadius(savedRadius);
+    setSavedRun({ id: savedComparison.id ?? null, at: savedComparison.createdAt ?? null });
     setResultAvailable(true);
-    window.innerWidth <= 768 ? setMapWdith("100vw") : setMapWdith("25vw");
-    document.getElementById("MapDock").style.width = "75vw";
+    resultsRef.current?.scrollTo?.({ top: 0 });
+
+    if (savedComparison.summary) {
+      // the explanation was kept with the run: no need to ask the AI again
+      summaryTicket.current++;
+      setSummary({ status: "done", text: savedComparison.summary });
+    } else {
+      run(buildPrompt(savedComparison.result, savedRadius));
+    }
+
+    // Bring the pins into view once the map has its new size: it narrows as
+    // the results open, which takes --dur-layout.
+    clearTimeout(frameTimer.current);
+    pendingFrame.current = pins;
+    frameTimer.current = setTimeout(framePending, wasShowingResults ? 0 : 700);
   }
 
-  const handleMapClick = async (event) => {
-    const addMarker = async () => {
-      const newMarker = {
-        lat: event.latLng.lat(),
-        lng: event.latLng.lng(),
-        serial: markers.length + 1,
-        name: "N/A",
-      };
+  function framePending() {
+    // no map yet (still loading): the map does it when it is ready
+    const map = USE_MAPBOX ? mapboxRef.current : mapRef.current;
+    if (!map || !pendingFrame.current) return;
+    if (pendingFrame.current.length > 0) {
+      if (USE_MAPBOX) map.frame(pendingFrame.current);
+      else frameMarkers(map, pendingFrame.current);
+    }
+    pendingFrame.current = null;
+  }
 
-      // Fetch location name from OpenCage API
-      newMarker.name = await fetchLocationInfo(newMarker.lat, newMarker.lng);
+  // Development helper: swap it in for getData() in handleClick to score the
+  // saved sample locations without spending TomTom requests.
+  // eslint-disable-next-line no-unused-vars
+  async function getData2() {
+    try {
+      const result = await postDataToBackend(locatoinDataTest);
+      showResults(result);
+    } catch (error) {
+      reportCompareError(error);
+    }
+  }
 
-      setMarkers((prevMarkers) => [...prevMarkers, newMarker]);
+  // From too far out to tell one street from the next (the Mapbox map opens on
+  // the whole Earth), a tap means "closer, here": the map flies down to the
+  // place and no pin is dropped. Answers whether that is what happened.
+  const cameCloser = (place) =>
+    USE_MAPBOX && !resultAvailable && !props.isLoading && Number.isFinite(place?.lat)
+      ? mapboxRef.current?.comeCloser(place) ?? false
+      : false;
 
-      // console.log('Coordinates:', newMarker);
-    };
+  // Drops a pin at `place`, { lat, lng }.
+  const dropPin = (place) => {
+    // Pins are picked before comparing; "New comparison" brings this back.
+    if (resultAvailable || props.isLoading || !Number.isFinite(place?.lat)) return;
+    if (cameCloser(place)) return;
 
-    addMarker();
+    const id = nextMarkerId.current++;
+    const { lat, lng } = place;
+    // the list comes back to show the new pin
+    releaseMap();
+
+    // Show the pin straight away, then fill in its name when it arrives.
+    setMarkers((prevMarkers) => [...prevMarkers, { id, lat, lng, name: null }]);
+    setSelectedId(null);
+
+    // Bring the pin's whole scoring area into view. Its ring waits until the
+    // camera has nearly arrived, so the sweep is seen rather than missed.
+    const flight = USE_MAPBOX
+      ? mapboxRef.current?.flyToArea({ lat, lng }, radius) ?? 0
+      : flyToArea(mapRef.current, { lat, lng }, radius, roomTakenByList(paneRef.current, pickerRef.current));
+    ringStart.current = { id, at: performance.now() + flight * 0.6 };
+
+    fetchLocationInfo(lat, lng).then((name) => {
+      setMarkers((prevMarkers) => {
+        const taken = new Set(
+          prevMarkers.filter((marker) => marker.id !== id && marker.name).map((marker) => marker.name)
+        );
+        // Names label the results, so two pins must not share one.
+        const base = name || `Pin ${id}`;
+        let unique = base;
+        for (let n = 2; taken.has(unique); n++) unique = `${base} (${n})`;
+        return prevMarkers.map((marker) => (marker.id === id ? { ...marker, name: unique } : marker));
+      });
+    });
   };
 
-  const handleMarkerClick = (marker) => {
-    setSelectedMarker(marker);
+  // A click or tap on the map, away from any pin. `event` is Google's click
+  // event, or { lat, lng } from the Mapbox map. With a mouse it drops a pin.
+  // On a phone a tap is too easily a slip while moving the map, and a double
+  // tap zooms in: there a tap only puts away an open pin card, and a pin is
+  // dropped by pressing and holding (below).
+  const handleMapClick = (event) => {
+    const place = event.latLng ? { lat: event.latLng.lat(), lng: event.latLng.lng() } : event;
+    if (phoneLayout) {
+      setSelectedId(null);
+      // no pin, but from far out the tap still brings the map closer
+      cameCloser(place);
+      return;
+    }
+    dropPin(place);
+  };
+
+  // `pressHeld` is where on the map a press is under way, for the screen to show.
+  const pressHeld = useLongPress(
+    paneRef,
+    phoneLayout && isLoaded && !resultAvailable && !props.isLoading,
+    (clientX, clientY) => {
+      const place = USE_MAPBOX
+        ? mapboxRef.current?.placeAt(clientX, clientY)
+        : placeUnder(lensRef.current, paneRef.current, clientX, clientY);
+      if (!place) return;
+      // what the phone does when a long press is taken
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        // no vibration here
+      }
+      dropPin(place);
+    }
+  );
+
+  // From the list: open the pin's card and bring it into view on the map.
+  const handleListSelect = (marker) => {
+    setSelectedId(marker.id);
+    showPin(marker, true);
   };
 
   const handleInfoWindowClose = () => {
-    setSelectedMarker(null);
+    setSelectedId(null);
   };
 
+  // What the place under a pin is called, or null when that is not known. The
+  // backend looks it up (GET /api/v1/place_name), so the key stays there.
   const fetchLocationInfo = async (lat, lng) => {
-    const apiKey = keys.openCageApiKey;
-    const apiUrl = `https://api.opencagedata.com/geocode/v1/json?q=${lat}+${lng}&key=${apiKey}`;
-
     try {
-      const response = await fetch(apiUrl);
-      const data = await response.json();
-      console.log(data);
-      const suburb = data.results[0]?.components?.suburb;
-      const town = data.results[0]?.components?.town;
-      const road = data.results[0]?.components?.road;
-      console.log(data.results[0]?.components);
-      if (suburb) {
-        return suburb;
-      } else if (town) {
-        return town;
-      } else if (road) {
-        return road;
-      }
+      const { ok, status, data } = await getJson(`/api/v1/place_name?${new URLSearchParams({ lat, lng })}`);
+      if (!ok) console.warn(`The place name answered ${status}`);
+      return ok && typeof data.name === "string" && data.name ? data.name : null;
     } catch (error) {
       console.error("Error fetching location information:", error);
+      return null;
     }
   };
 
   if (loadError) {
-    return <div>Error loading maps</div>;
+    return (
+      <div className="ness-state" role="alert">
+        <AlertTriangle size={40} strokeWidth={2.2} aria-hidden="true" />
+        <p className="ness-state__title">The map didn&apos;t load</p>
+        <p className="ness-state__text">Check your connection, then try again.</p>
+        <div style={{ width: 220 }}>
+          <ButtonMain size="md" text={"Try again"} onClick={() => window.location.reload()} />
+        </div>
+      </div>
+    );
   }
 
-  if (!isLoaded) {
-    return <div>Loading maps</div>;
-  }
+  const mapLoading = (
+    <div className="ness-state">
+      <Loader size={72} label="Loading the map" />
+      <p className="ness-state__title">Loading the map</p>
+    </div>
+  );
 
-  const fetchData = async (lat, lon, radius, limit, categoryId) => {
+  if (!isLoaded) return mapLoading;
+
+  // Number of places of one category around a point. The backend asks TomTom
+  // (POST /api/v1/get_amenities), so the key stays there. Resolves to null when
+  // the lookup fails, so the caller can tell "none nearby" from "don't know".
+  // Throws when the login has run out: no lookup after that one can work.
+  const fetchData = async (lat, lon, searchRadius, limit, categoryId, ammenitiData) => {
+    let reply = null;
     try {
-      const response = await fetch(
-        `https://api.tomtom.com/search/2/nearbySearch/.json?key=${keys.tomTomKey}&lat=${lat}&lon=${lon}&radius=${radius}&limit=${limit}&categorySet=${categoryId}`
-      );
+      reply = await postJson("/api/v1/get_amenities", {
+        latitude: lat,
+        longitude: lon,
+        radius: searchRadius,
+        limit,
+        category_id: categoryId,
+      });
+    } catch (error) {
+      // the backend could not be reached at all
+      console.error(`Error fetching amenity count for category ${categoryId}:`, error);
+      return null;
+    }
+    if (isSignedOut(reply.status)) {
+      const error = new Error("Not signed in");
+      error.code = "signed-out";
+      throw error;
+    }
 
-      const data = await response.json();
+    try {
+      if (!reply.ok) throw new Error(`The amenity lookup answered ${reply.status}`);
+
+      const data = reply.data;
       const count = data.summary.numResults;
-      // console.log(data.results[0])
       for (const singleAmmenitiy of data.results) {
         ammenitiData.results.push(singleAmmenitiy);
       }
-      // console.log(ammenitiData);
-
-      // // await saveDataToBackend(ammenitiData);
-      // Convert JSON data to CSV format
-      // const headers = [
-      //   // Array of strings representing CSV column headers
-      //   { label: 'Name', key: 'name' },
-      //   { label: 'PhNo', key: 'phno' },
-      //   { label: 'Category', key: 'cat' },
-      //   { label: 'lat', key: 'lat' },
-      //   { label: 'lng', key: 'lng' },
-      // ];
-
-      // const jsonData = [
-      //   // Array of objects representing your data
-      // ];
-      // data.results.forEach(location => {
-      //   const name = location.poi.name;
-      //   const latitude = location.position.lat;
-      //   const longitude = location.position.lon;
-      //   const phno = location.poi.phone || 'N/A';
-      //   const cat = location.poi.categories[0] || 'N/A';
-      //   console.log(`Name: ${name}, Latitude: ${latitude}, Longitude: ${longitude}`);
-      //   jsonData.push({ name: name,PhNo:phno,Category: cat,  lat: latitude, lng: longitude });
-      // });
-
-      // console.log(jsonData);
-
-      // Append CSV data to the file or create a new file if it doesn't exist
-      console.log(count);
-      console.log(data);
       return count;
     } catch (error) {
-      console.error(`Error fetching amenity count for `, error);
+      console.error(`Error fetching amenity count for category ${categoryId}:`, error);
+      return null;
     }
   };
-  async function getData() {
-    props.setIsLoading(true);
-    props.setTotalToBeLoaded(27 * markers.length);
-    console.log(27 * markers.length);
 
-    const locationCounts = [];
-    const locationData = { locations: [] };
-
-    for (const location of markers) {
-      console.log(location.name);
-      const locationCount = {
-        name: location.name,
-        lat: location.lat,
-        lng: location.lng,
-      };
-
-      for (const ammenity of poiShort.list) {
-        console.log(ammenity);
-        const count = await fetchData(
-          location.lat,
-          location.lng,
-          1000,
-          100,
-          ammenity.id
-        );
-        locationCount[ammenity.id] = count;
-        // await sleep(700);
-
-        props.setNumberLoaded((prevNumberLoaded) => prevNumberLoaded + 1);
-      }
-      locationData.locations.push(locationCount);
-      console.log("------^^^^^^^-------");
+  function reportCompareError(error) {
+    console.error("Comparison failed:", error);
+    if (error?.code === "signed-out") {
+      toast({
+        variant: "destructive",
+        title: "Please log in again",
+        description: "Your session has ended, so the locations couldn't be scored.",
+        action: (
+          <ToastAction altText="Go to login" onClick={() => go("/login")}>
+            Log in
+          </ToastAction>
+        ),
+      });
+      return;
     }
-
-    console.log(locationCounts);
-    console.log(locationData);
-    console.log(ammenitiData);
-
-    await saveDataToBackend(ammenitiData);
-    await postDataToBackend(locationData);
-    props.setIsLoading(false);
-    console.log("got back here");
-    window.innerWidth <= 768 ? setMapWdith("100vw") : setMapWdith("25vw");
-    // setMapWdith("25vw");
-    setResultAvailable(true);
-    document.getElementById("MapDock").style.width = "75vw";
+    toast({
+      variant: "destructive",
+      title: "Couldn't compare these locations",
+      description: error?.userMessage ?? "Something went wrong. Check your connection and try again.",
+    });
   }
 
-  async function saveDataToBackend(data) {
-    // const response = await fetch('https://ness-cpww.onrender.com/append_data', {
-    const token = localStorage.getItem('token')
-    console.log(token)
-    const response = await fetch('http://localhost:5000/append_data', {
-      method: 'POST',
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: 'Bearer ' + localStorage.getItem('token')
-      },
-      body: JSON.stringify(data),
-    });
-
-    const result = await response.json();
-    console.log(result);
+  function showResults(result) {
+    // the backend keeps each run in the user's history and says where
+    runIdRef.current = result.runId ?? null;
+    setSavedRun({ id: result.runId ?? null, at: null });
     setResults(result);
+    setResultsVersion((version) => version + 1);
+    setComparedRadius(radius);
+    setSelectedId(null);
+    setResultAvailable(true);
+    run(buildPrompt(result, radius));
   }
 
-  function generatePrompt(result) {
-    console.log(result);
-    var flag = 0;
-    let locationNameString = "";
-    result.results.map((name) => {
-      locationNameString += `${name.index} and, `;
-    });
-    let compareLocations = `${result.results[0].index} is better than rest of them which are `;
-    result.results.map((name) => {
-      if (flag == 0) {
-        flag = 1;
-      } else {
-        compareLocations += name.index;
-        compareLocations += " and, ";
+  async function getData() {
+    const picked = markers;
+    const total = poiShort.list.length * picked.length;
+
+    props.setNumberLoaded(0);
+    props.setTotalToBeLoaded(total);
+    props.setIsLoading(true);
+    setSelectedId(null);
+
+    const ammenitiData = { results: [] };
+    const locationData = { locations: [] };
+    let failed = 0;
+
+    // While the places are counted, the Mapbox map shows them: it flies to
+    // each pin in turn and marks what is found around it (lib/mapboxTour.js).
+    // The counting never waits for it.
+    const tour = USE_MAPBOX ? mapboxRef.current?.tour ?? null : null;
+    let resultsShown = false;
+    tour?.start();
+
+    try {
+      for (const [index, location] of picked.entries()) {
+        const locationCount = {
+          name: location.name,
+          lat: location.lat,
+          lng: location.lng,
+        };
+        tour?.visit(location);
+
+        for (const ammenity of poiShort.list) {
+          const seen = ammenitiData.results.length;
+          const count = await fetchData(
+            location.lat,
+            location.lng,
+            radius,
+            AMENITY_LIMIT,
+            ammenity.id,
+            ammenitiData
+          );
+          if (count == null) failed++;
+          else {
+            locationCount[ammenity.id] = count;
+            tour?.found(index, ammenity, ammenitiData.results.slice(seen));
+          }
+
+          props.setNumberLoaded((prevNumberLoaded) => prevNumberLoaded + 1);
+        }
+        locationData.locations.push(locationCount);
       }
-    });
-    let promptNumberSentence = "";
-    var cityCount = 0;
-    result.givenOrder.map((name) => {
-      promptNumberSentence += `${name} has the following number of ammenities which are : `;
-      for (let i = 0; i < 27; i++) {
-        promptNumberSentence += `${result.namesOfAmmenites[i]} -> ${result.ammenitiesList[cityCount][i]}, `;
+
+      if (failed === total) {
+        const error = new Error("Every amenity lookup failed");
+        error.userMessage = "The amenity counts couldn't be loaded. Check your connection and try again.";
+        throw error;
       }
-      cityCount++;
-      promptNumberSentence += "and, ";
-    });
 
-    let costPerFeetPrompt = "";
-    var numberOfAreas = result.givenOrder.length;
-    for (let i = 0; i < numberOfAreas; i++) {
-      costPerFeetPrompt += `${result.givenOrder[i]} has rate of ${result.realEstateRates[i]} and ,`;
+      // everything is counted: step back to all the pins while the scores are worked out
+      tour?.overview(picked, radius);
+
+      await saveDataToBackend(ammenitiData);
+      const result = await postDataToBackend(locationData);
+      showResults(result);
+      resultsShown = true;
+
+      if (failed > 0) {
+        toast({
+          title: "Some counts are missing",
+          description: `${failed} of ${total} amenity lookups failed and were counted as zero, so the scores may be a little off.`,
+        });
+      }
+    } catch (error) {
+      reportCompareError(error);
+    } finally {
+      props.setIsLoading(false);
+      if (tour) {
+        tour.finish();
+        // The pins back in view: once the map has narrowed beside the results
+        // (which takes --dur-layout), or straight away if there are none.
+        clearTimeout(frameTimer.current);
+        pendingFrame.current = picked;
+        frameTimer.current = setTimeout(framePending, resultsShown ? 700 : 0);
+      }
     }
+  }
 
-    let averageTrafficPrompt = "";
-    for (let i = 0; i < numberOfAreas; i++) {
-      averageTrafficPrompt += `${result.givenOrder[i]} has the traffic jam factor of ${result.avgJamFactor[i]} and ,`;
+  // Keeps a copy of the raw amenity data on the backend. Nothing on screen
+  // depends on it, so a failure here must not stop the comparison.
+  async function saveDataToBackend(data) {
+    try {
+      const { ok, status } = await postJson("/append_data", data);
+      if (!ok) console.warn(`append_data answered ${status}`);
+    } catch (error) {
+      console.error("Could not save the amenity data:", error);
     }
-
-    let prompt =
-      "I want to compare two or more locations which are " +
-      locationNameString +
-      " and " +
-      compareLocations +
-      "and I want you to tell me why it is better than other considering the following data ." +
-      promptNumberSentence +
-      "the cost of real estate based on the ruppess per square feet is as following : " +
-      costPerFeetPrompt +
-      ". The Average Traffic jam factor(0 is low, 10 is absolutely high traffic) gives the average number of traffic for the given location which is as follows : " +
-      averageTrafficPrompt +
-      " . Now give me explanation compairing them.";
-    console.log(prompt);
-    console.log("-------------------------------");
-    run(prompt);
   }
 
   // --------------Change this------------------receive_data---get_json_data_dummy
 
+  // Sends the counts to be scored and returns the ranking. Throws (with a
+  // message that is safe to show) if the backend refuses or the reply is not
+  // a ranking.
   async function postDataToBackend(data) {
-  // const response = await fetch('https://ness-cpww.onrender.com/receive_data', {
-    const token = localStorage.getItem('token');
-  const response = await fetch('http://localhost:5000/api/v1/receive_data', {
-    method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + localStorage.getItem('token')
-      },
-      body: JSON.stringify(data),
-    });
-    
-    const result = await response.json();
-    console.log(result);
-    setResults(result);
-    window.innerWidth <= 768 ? setMapHeight("25vh") : setMapHeight("100vh");
-    generatePrompt(result);
-  }
-
-  function openDetailedView(index) {
-    window.open(results.locationSeeMoreUrl[index], "_blank");
-  }
-
-  function enlargeMe(id) {
-    if (!enlarged) {
-      console.log("enlarged");
-      document.getElementById(id).classList.add("enlarged");
-      setEnlarged(true);
-    } else {
-      document.getElementById(id).classList.remove("enlarged");
-      setEnlarged(false);
+    let reply;
+    try {
+      reply = await postJson("/api/v1/receive_data", data);
+    } catch (cause) {
+      const error = new Error("Backend unreachable", { cause });
+      error.userMessage = "Couldn't reach the server. Check your connection and try again.";
+      throw error;
     }
+
+    const { ok, status, data: result } = reply;
+    if (status === 401 || status === 422) {
+      const error = new Error("Not signed in");
+      error.code = "signed-out";
+      throw error;
+    }
+    if (!ok || !Array.isArray(result?.results) || result.results.length === 0) {
+      const error = new Error(`receive_data answered ${status}`);
+      error.userMessage = "The server couldn't score these locations. Please try again.";
+      throw error;
+    }
+    return result;
   }
-// const token = localStorage.getItem('token')
-// console.log(token)
-  function handleRemoveLocation(selectedMarker) {
-    console.log(selectedMarker);
-    const updatedMarkers = markers.filter(
-      (marker) => marker !== selectedMarker
-    );
-    setMarkers(updatedMarkers);
-    setSelectedMarker(null);
+
+  function handleRemoveLocation(marker) {
+    setMarkers((prevMarkers) => prevMarkers.filter((item) => item.id !== marker.id));
+    setSelectedId(null);
   }
+
+  // Back to picking pins, keeping the ones already on the map.
+  function startNewComparison() {
+    // an explanation still on its way belongs to the results being left
+    summaryTicket.current++;
+    runIdRef.current = null;
+    setSavedRun({ id: null, at: null });
+    setResultAvailable(false);
+    setSelectedId(null);
+    setSummary({ status: "idle", text: "" });
+  }
+
+  // The line under the "Results" heading.
+  let resultsNote = null;
+  if (savedRun.at) resultsNote = `Saved comparison · ${formatWhen(savedRun.at)}`;
+  else if (savedRun.id) resultsNote = "Saved to your profile";
+
+  // "is-comparing": the Mapbox map is showing what is being counted, and the
+  // list and the buttons over it step out of the way (styles/mapbox.css).
+  const screenState = [resultAvailable && "has-results", USE_MAPBOX && props.isLoading && "is-comparing"]
+    .filter(Boolean)
+    .join(" ");
+
+  // What the card on a pin says. Google shows it in an info window, Mapbox in
+  // a popup.
+  const pinCard = selectedMarker && (
+    <div className="pinCard">
+      <div className="pinCard__head">
+        <span className="pinCard__index" style={{ color: locationColor(selectedIndex) }}>
+          {selectedIndex + 1}
+        </span>
+        <div className="pinCard__text">
+          <div className="pinCard__name">{selectedMarker.name ?? "Finding the name…"}</div>
+          <div className="pinCard__coords">
+            {selectedMarker.lat.toFixed(5)}, {selectedMarker.lng.toFixed(5)}
+          </div>
+        </div>
+      </div>
+      {!resultAvailable && (
+        <div id="selectedMarkersBox">
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => {
+              handleRemoveLocation(selectedMarker);
+            }}
+          >
+            Remove
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              handleInfoWindowClose();
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div id="mapContainer">
-      <SetRadius />
-
-      <GoogleMap
-        mapContainerStyle={mapContainerStyle}
-        id="mapMobile"
-        zoom={10}
-        center={center}
-        onClick={handleMapClick}
-        options={{
-          mapTypeControl: false,
-        }}
-      >
-        {markers.map((marker, index) => (
-          <Marker
-            key={index}
-            position={marker}
-            onClick={() => handleMarkerClick(marker)}
-          />
-        ))}
-        {selectedMarker && (
-          <InfoWindow
-            position={{ lat: selectedMarker.lat, lng: selectedMarker.lng }}
-            onCloseClick={handleInfoWindowClose}
-          >
-            {/*  zIndex does not work ig */}
-            <div
-              style={{
-                color: "black",
-                zIndex: 12,
-                paddingRight: "13px",
-                fontWeight: "500",
-                paddingBottom: "30px",
-                display: "flex",
-                gap: "40px",
-                fontSize: "1.3em",
-              }}
-            >
-              {selectedMarker.serial}. <br /> {selectedMarker.name}
-              <div id="selectedMarkersBox">
-                <div>
-                  <Button
-                    variant="destructive"
-                    style={{
-                      FontFace: "Nunito",
-                      gap: "5px",
-                      mariginTop: "10px",
-                    }}
-                    onClick={() => {
-                      handleRemoveLocation(selectedMarker);
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </div>
-                <div>
-                  <Button
-                    variant="secondary"
-                    style={{
-                      FontFace: "Nunito",
-                      gap: "5px",
-                      mariginTop: "10px",
-                    }}
-                    onClick={() => {
-                      handleInfoWindowClose();
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </InfoWindow>
+    <div id="mapContainer" className={screenState}>
+      <div id="mapPane" ref={paneRef}>
+        {!resultAvailable && <SetRadius radius={radius} onSave={setRadius} />}
+        {/* a finger resting on the map: a ring closes in on where the pin will drop */}
+        {pressHeld && (
+          <span className="mapHold" style={{ left: pressHeld.x, top: pressHeld.y }} aria-hidden="true" />
         )}
-      </GoogleMap>
-      <div id="MapDock">
-        {resultAvailable ? (
-          <div id="resultContainer">
-            <p id="resultsHeading">Results</p>
-            <p id="rankingHeading">Rankings</p>
-            <div id="rankingHolder">
-              {results.results.map((l, index) => {
-                return (
-                  <div
-                    className="resultsChips"
-                    key={index}
-                    onClick={() => {
-                      openDetailedView(index);
-                    }}
-                  >
-                    <div id="rankingIndex">{index + 1}</div>
-                    <div id="rankingImage">
-                      <img src={results.locationImageUrl[index]}></img>
-                    </div>
-                    {l.index}
-                    <div id="rankingScore">{l.value.toFixed(1)}</div>
-                    <div id="rankingClass">{results.locationClass[index]}</div>
-                  </div>
-                );
-              })}
 
-              {/* <ResultMeter /> */}
-
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("originalResults");
-                }}
-                id="originalResults"
-              >
-                <p id="rankingHeading">Result Comparison</p>
-                <ResultHistogram results={results.results} />
-              </div>
-
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("amentitesDestribuition");
-                }}
-                id="amentitesDestribuition"
-              >
-                <p id="rankingHeading">
-                  Ammenities Distribution across locations
-                </p>
-                <BarChart data={results} />
-              </div>
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("weightsOfammenities");
-                }}
-                id="weightsOfammenities"
-              >
-                <p id="rankingHeading">Weights for Ammenities</p>
-                <RadarChat
-                  weights={results.weights}
-                  amenityNames={results.namesOfAmmenites}
-                />
-              </div>
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("airqualityGraphsId");
-                }}
-                id="airqualityGraphsId"
-              >
-                <p id="rankingHeading">Air Quality for Locations</p>
-                <AirQualityChart
-                  airQualityData={results.airQuality}
-                  locatoinsNames={results.givenOrder}
-                />
-              </div>
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("averageTrafficPlotId");
-                }}
-                id="averageTrafficPlotId"
-              >
-                <p id="rankingHeading">Average Traffic</p>
-                <TrafficPlot
-                  jamFactor={results.avgJamFactor}
-                  locatoinsNames={results.givenOrder}
-                />
-              </div>
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("realEstatePlotId");
-                }}
-                id="realEstatePlotId"
-              >
-                <p id="rankingHeading">Average Real Estate Rates</p>
-                <RealEsateRatePlot
-                  Rates={results.realEstateRates}
-                  locatoinsNames={results.givenOrder}
-                />
-              </div>
-
-              <div
-                className="plotContainers"
-                onClick={() => {
-                  enlargeMe("promptResults");
-                }}
-                id="promptResults"
-              >
-                <MarkDownView markdownText={promptResutl} />
-              </div>
-
-              <PoiList />
-            </div>
-          </div>
+        {USE_MAPBOX ? (
+          <Suspense fallback={mapLoading}>
+            <MapboxMap
+              ref={mapboxRef}
+              pins={markers}
+              ringRadius={resultAvailable ? comparedRadius : radius}
+              ringStart={ringStart.current}
+              selectedPin={selectedMarker}
+              listRef={pickerRef}
+              phoneLayout={phoneLayout}
+              onClick={handleMapClick}
+              onPinSelect={handlePinSelect}
+              onCardClose={handleInfoWindowClose}
+              onReady={framePending}
+            >
+              {pinCard}
+            </MapboxMap>
+          </Suspense>
         ) : (
-          <>
-            <div id="mapDockLocationsContainer">
-              <MarkerList
-                markers={markers}
-                isLoading={props.isLoading}
-                setIsLoading={props.setIsLoading}
+          <GoogleMap
+            mapContainerStyle={mapContainerStyle}
+            id="mapMobile"
+            zoom={10}
+            center={center}
+            onClick={handleMapClick}
+            onLoad={(map) => {
+              mapRef.current = map;
+              lensRef.current = screenLens(map);
+              map.setOptions(controlPlacement(phoneLayout));
+              // a saved comparison was opened before the map was ready
+              if (pendingFrame.current) framePending();
+            }}
+            onUnmount={() => {
+              lensRef.current?.setMap(null);
+              lensRef.current = null;
+              mapRef.current = null;
+            }}
+            options={mapOptions}
+            onIdle={() => leanWithZoom(mapRef.current)}
+          >
+            {markers.map((marker, index) => (
+              <RadiusRing
+                key={marker.id}
+                lat={marker.lat}
+                lng={marker.lng}
+                radius={resultAvailable ? comparedRadius : radius}
+                color={locationColor(index)}
+                startAt={ringStart.current.id === marker.id ? ringStart.current.at : 0}
               />
-            </div>
-            <div id="mapDockButtonContainer">
-              <div id="buttonHolder">
-                <ButtonMain
-                  text={"Compare"}
-                  disable={isButtonDisabled}
-                  onClick={() => {
-                    handleClick();
-                  }}
-                  style={{
-                    fontSize: "15px",
-                    fontWeight: "600",
-                    width: "90%",
-                  }}
-                />
-              </div>
+            ))}
+            {markers.map((marker, index) => (
+              <PinMarker
+                key={marker.id}
+                id={marker.id}
+                lat={marker.lat}
+                lng={marker.lng}
+                name={marker.name}
+                number={index + 1}
+                onSelect={handlePinSelect}
+              />
+            ))}
+            {selectedMarker && (
+              <InfoWindowF
+                key={selectedMarker.id}
+                position={infoWindowPosition}
+                options={infoWindowOptions}
+                onCloseClick={handleInfoWindowClose}
+              >
+                {pinCard}
+              </InfoWindowF>
+            )}
+          </GoogleMap>
+        )}
+      </div>
 
-              <div id="buttonHolder">
-                <ButtonLight
-                  text={"Change Preferences"}
-                  onClick={() => {
-                    openPreferences();
-                  }}
-                  style={{
-                    fontSize: "15px",
-                    fontWeight: "600",
-                    width: "90%",
-                    paddin: "0px",
-                  }}
-                />
-              </div>
-            </div>
-          </>
+      {/* The list of pins floats over the map. It stays where it is while the
+          results dock opens over it, and is there again when the dock leaves. */}
+      <PickerCard ref={pickerRef} pins={markers.length} minimized={listMinimized} onExpand={releaseMap}>
+        <div id="mapDockLocationsContainer">
+          <MarkerList
+            markers={markers}
+            selectedId={selectedId}
+            onSelect={handleListSelect}
+            action={<ProfileButton />}
+            collapsed={listMinimized}
+            pressToDrop={phoneLayout}
+          />
+        </div>
+        <div id="mapDockButtonContainer" data-below-heading="">
+          <div className="buttonHolder">
+            <ButtonMain
+              text={"Compare"}
+              disable={isButtonDisabled}
+              onClick={() => {
+                handleClick();
+              }}
+            />
+          </div>
+
+          <div className="buttonHolder">
+            <ButtonLight
+              text={"Change Preferences"}
+              onClick={() => {
+                openPreferences();
+              }}
+            />
+          </div>
+        </div>
+      </PickerCard>
+
+      <div id="MapDock">
+        {resultAvailable && results && (
+          <Results
+            key={resultsVersion}
+            ref={resultsRef}
+            results={results}
+            summary={summary}
+            radius={comparedRadius}
+            amenityLimit={AMENITY_LIMIT}
+            note={resultsNote}
+            onRetrySummary={() => run(lastPrompt.current)}
+            onNewComparison={startNewComparison}
+          />
         )}
       </div>
     </div>
   );
-};
+});
 
 export default Map2;

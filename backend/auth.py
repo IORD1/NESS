@@ -6,12 +6,20 @@ import hashlib
 from flask_jwt_extended import create_access_token, JWTManager, jwt_required, get_jwt_identity
 import datetime
 import os
+import re
 from flask_cors import CORS
-from utils import calculate_scores, get_amenities, returnTraffic, return_nearest_rate, retunAirQuality
+from google.auth import exceptions as google_exceptions
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from utils import calculate_scores, returnTraffic, return_nearest_rate, retunAirQuality
+from history import init_history, save_run
+from lookups import lookups
 import shutil
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for all routes
+# Enable CORS for all routes. max_age lets a browser remember for an hour that
+# it may call an address, instead of asking again before every request.
+CORS(app, max_age=3600)
 uri = os.environ.get('DATABASE_URL')
 # uri = "mongodb://localhost:27017"
 # Create a new client and connect to the server
@@ -26,6 +34,10 @@ except Exception as e:
 
 db = client['ness']
 users = db["users"]
+# past comparisons, one document per run (routes under /api/v1/runs)
+init_history(app, db["runs"])
+# TomTom, OpenCage and Gemini, asked from here so their keys stay on the server
+app.register_blueprint(lookups)
 
 global weights
 weights = [0.061728395061728364, 0.030864197530864182, 0.049382716049382686, 0.04320987654320985, 0.030864197530864182, 0.049382716049382686, 0.018518518518518507, 0.05555555555555552, 0.037037037037037014, 0.024691358024691343, 0.024691358024691343, 0.012345679012345671, 0.037037037037037014, 0.018518518518518507, 0.037037037037037014, 0.030864197530864182, 0.04320987654320985, 0.04320987654320985, 0.037037037037037014, 0.030864197530864182, 0.030864197530864182, 0.012345679012345671, 0.04320987654320985, 0.024691358024691343, 0.018518518518518507, 0.030864197530864182, 0.006172839506172836, -0.024691358024691343, 0.049382716049382686, -0.04320987654320985]
@@ -107,6 +119,10 @@ ammneitiescopy = {
 def register():
     try:
         new_user = request.get_json()
+        # only a verified Google sign-in may link an account to a Google account
+        # or give it that account's picture
+        new_user.pop("googleId", None)
+        new_user.pop("picture", None)
         new_user["password"] = hashlib.sha256(new_user["password"].encode("utf-8")).hexdigest()
         doc = users.find_one({"username": new_user["username"]})
         if not doc:
@@ -127,6 +143,13 @@ app.config['JWT_SECRET_KEY'] =  os.environ.get('JWT_SECRET_KEY')
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(days=1)
 
 
+def access_token_for(user):
+    """The login handed to the app. It carries the person's Google profile
+    picture, when they have one, so the app can show it straight away."""
+    extra = {'picture': user['picture']} if user.get('picture') else None
+    return create_access_token(identity=user['username'], additional_claims=extra)
+
+
 @app.route("/api/v1/login", methods=["POST"])
 def login():
     try:
@@ -137,8 +160,9 @@ def login():
         if user_from_db:
             encrypted_password = hashlib.sha256(login_details['password'].encode('utf-8')).hexdigest()
             print(encrypted_password)
-            if encrypted_password == user_from_db['password']:
-                access_token = create_access_token(identity=user_from_db['username'])
+            # an account made by Google sign-in has no password: it never matches
+            if encrypted_password == user_from_db.get('password'):
+                access_token = access_token_for(user_from_db)
                 return jsonify(access_token=access_token), 200
         return jsonify({'msg': 'username or password is incorrect'}), 401
     except Exception as e:
@@ -149,13 +173,101 @@ def login():
         }, 500
 
 
+# This app's OAuth client id (Google Cloud Console > Clients). It is not a
+# secret, the frontend ships the same value as VITE_GOOGLE_CLIENT_ID, but
+# Google sign-in stays off until it is set.
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
+
+
+def account_for_google(claims):
+    """The NESS account a Google sign-in belongs to, made on the first visit.
+    Returns None when the email is held by an account that is already linked
+    to a different Google account."""
+    google_id = claims['sub']
+    email = claims['email']
+
+    # What the account keeps from Google. The profile picture is refreshed at
+    # every sign-in, because people change it.
+    from_google = {'googleId': google_id}
+    picture = claims.get('picture')
+    if isinstance(picture, str) and picture.startswith('https://'):
+        from_google['picture'] = picture
+
+    # Google's id for an account never changes, even when its email does
+    user = users.find_one({'googleId': google_id})
+    if not user:
+        # Registered here with the same email and a password: same person, same account
+        user = users.find_one({'username': email}) or users.find_one(
+            {'username': {'$regex': '^' + re.escape(email) + '$', '$options': 'i'}})
+        if user and user.get('googleId'):
+            return None
+
+    if user:
+        if any(user.get(key) != value for key, value in from_google.items()):
+            users.update_one({'_id': user['_id']}, {'$set': from_google})
+            user.update(from_google)
+        return user
+
+    user = {
+        'username': email,
+        'firstName': claims.get('given_name', ''),
+        'lastName': claims.get('family_name', ''),
+        **from_google,
+    }
+    users.insert_one(user)
+    return user
+
+
+@app.route("/api/v1/login/google", methods=["POST"])
+def login_with_google():
+    """Sign in with Google. The app sends the ID token that Google's button
+    handed it; when the token checks out, the answer is the same access token
+    a password login gets."""
+    if not GOOGLE_CLIENT_ID:
+        return jsonify({'msg': 'Google sign-in is not set up on this server'}), 503
+
+    body = request.get_json(silent=True)
+    credential = body.get('credential') if isinstance(body, dict) else None
+    if not isinstance(credential, str) or not credential:
+        return jsonify({'msg': 'A Google credential is required'}), 400
+
+    try:
+        # Checks Google's signature, the expiry, the issuer, and that the token
+        # was made for this app rather than for some other site.
+        claims = google_id_token.verify_oauth2_token(
+            credential, google_requests.Request(), GOOGLE_CLIENT_ID, clock_skew_in_seconds=10)
+    except google_exceptions.TransportError as e:
+        # Google's signing keys could not be fetched
+        return jsonify({'msg': 'Could not reach Google', 'error': str(e)}), 503
+    except (ValueError, google_exceptions.GoogleAuthError):
+        return jsonify({'msg': 'Google sign-in could not be verified'}), 401
+
+    if not claims.get('email') or not claims.get('email_verified'):
+        return jsonify({'msg': 'This Google account has no verified email address'}), 403
+
+    try:
+        user = account_for_google(claims)
+    except Exception as e:
+        return jsonify({'msg': 'Something went wrong', 'error': str(e)}), 500
+    if user is None:
+        return jsonify({'msg': 'This email belongs to an account linked to another Google account'}), 409
+
+    return jsonify(access_token=access_token_for(user)), 200
+
+
 @app.route("/api/v1/users", methods=['GET'])
 @jwt_required()
 def profile():
     current_user = get_jwt_identity()
     user_from_db = users.find_one({"username": current_user})
     if user_from_db:
-        del user_from_db['_id'], user_from_db['password']
+        # MongoDB ids carry the moment they were made: the day the account was created
+        joined = user_from_db['_id'].generation_time.isoformat()
+        # never sent to the app: the database id, the password hash (an account
+        # made by Google sign-in has none) and the Google link
+        for private in ('_id', 'password', 'googleId'):
+            user_from_db.pop(private, None)
+        user_from_db['joined'] = joined
         return jsonify({'profile': user_from_db}), 200
     else:
         return jsonify({'msg': 'Profile not found'}), 404
@@ -271,19 +383,21 @@ def receive_data():
     print("Matrix:", matrix)
     print("----------------------")
     # passing dataframes to score function
-    result = calculate_scores(index, matrix, weights)
+    # each user is scored with their own saved preferences
+    user_weights = weights_of_user(get_jwt_identity())
+    result = calculate_scores(index, matrix, user_weights)
     print(result)
     # Convert DataFrame to list of dictionaries
     result_dict_list = result.reset_index().to_dict(orient='records')
     print(result_dict_list)
     # print(result)
-    return jsonify({
+    response = {
         'message': 'Data received successfully!',
         "results": result_dict_list,
         "ammenitiesList": matrix,
         "givenOrder": index,
         "namesOfAmmenites": namesOfAmmenities,
-        "weights": weights,
+        "weights": user_weights,
         "airQuality": air_quality,
         "realEstateRates": real_estate_rate,
         "realEstateNames": real_estate_name_area,
@@ -293,24 +407,30 @@ def receive_data():
         "locationClass": locationClass,
         "locationSeeMoreUrl": locationseeMoreUrl,
         "locationAreaInPune": locationAreaInPune
-    })
+    }
+    # Keep the run in this user's history (shown on the profile page). The id
+    # is None if it could not be saved; the comparison is answered either way.
+    response["runId"] = save_run(get_jwt_identity(), response, locations, radiusGlobal)
+    return jsonify(response)
 
-@app.route('/receive_preferences', methods=['POST'])
-@jwt_required()
-def computePreferences():
-    global weights  # Declare weights as a global variable
+def clean_preferences(listWeight):
+    """Preference ids as the app sends them: whole numbers 1 to 7, most
+    important first, each at most once. Anything else is dropped."""
+    cleaned = []
+    for preference in listWeight if isinstance(listWeight, list) else []:
+        if type(preference) is int and 1 <= preference <= 7 and preference not in cleaned:
+            cleaned.append(preference)
+    return cleaned
 
-    data = request.get_json()
-    listWeight = data.get('list', [])
 
-    print(listWeight)
-    print(len(weights))
+def weights_for(listWeight):
+    """The 30 weights a comparison is scored with, for a list of preference
+    ids (most important first). No preferences gives the default weights."""
+    # Start from the untouched base weights every time, so a new choice
+    # replaces the previous one instead of adding to it.
+    amenity_weights = dict(ammneitiescopy)
     dynamicWeights = [0.4,0.3,0.2,0.05,0.025,0.015,0.01]
     indexOfWeight = 0
-    print("-"*30)
-    print("Weights : ")
-    print(amenity_weights)
-
 
     for preference in listWeight:
         if(preference == 1):
@@ -359,20 +479,45 @@ def computePreferences():
 
     normalized_weights = {amenity: weight / total_weight for amenity, weight in amenity_weights.items()}
     weight_array = list(normalized_weights.values())
+    return weight_array
 
+
+# the weights last worked out for each user, in case the database cannot be read
+last_weights = {}
+
+
+def weights_of_user(username):
+    """The weights for one user's comparisons: from the preferences saved on
+    their account, or the default weights if they have not chosen any."""
+    try:
+        user = users.find_one({"username": username}, {"preferences": 1}) or {}
+        last_weights[username] = weights_for(clean_preferences(user.get("preferences")))
+    except Exception as e:
+        print("Could not read the saved preferences:", e)
+    return last_weights.get(username) or weights_for([])
+
+
+@app.route('/receive_preferences', methods=['POST'])
+@jwt_required()
+def computePreferences():
+    data = request.get_json(silent=True) or {}
+    listWeight = clean_preferences(data.get('list', []))
+    username = get_jwt_identity()
+
+    # The choice is kept on the account: each comparison is scored with the
+    # preferences of whoever runs it, and the profile page shows them.
+    try:
+        users.update_one({"username": username}, {"$set": {"preferences": listWeight}})
+    except Exception as e:
+        return jsonify({'msg': 'Could not save the preferences', 'error': str(e)}), 500
+
+    last_weights[username] = weights_for(listWeight)
     print("-"*30)
-    print("Before perference weights : ")
-    print(weights)
-    print("-"*30)
-    print("After preferences weights are :")
-    print(weight_array)
-    print(len(weight_array))
-    print("-"*30)
-    print(amenity_weights)
-    weights = weight_array
+    print("Preferences saved for", username, ":", listWeight)
+    print(last_weights[username])
     print("-"*30)
 
-    return jsonify({'message': 'Weights received successfully!'}) , 200
+    return jsonify({'message': 'Weights received successfully!', 'preferences': listWeight}) , 200
 
 
 @app.route('/get_json_data_dummy', methods=['POST'])
@@ -425,17 +570,6 @@ def computeWeights():
 
 
     return jsonify({'message': "Saved Radius" , "newRadius" : radiusGlobal}), 200
-
-@app.route('/api/v1/get_amenities', methods=["GET"])
-@jwt_required()
-def send_amenities():
-    try:
-        request_json = request.args.to_dict()
-        amenities = get_amenities(request_json['longitude'], request_json['latitude'], request_json['radius'], request_json['limit'], request_json['category_id'])
-        return amenities, 201
-    except Exception as e:
-        return jsonify({"Error": str(e)}), 500
-
 
 if __name__ == '__main__':
     app.run(debug=True)

@@ -29,7 +29,8 @@ export function Toaster() {
           </Toast>)
         );
       })}
-      <ToastViewport />
+      {/* the mark lets a dialog tell a tap on a toast from a tap outside it */}
+      <ToastViewport data-ness-toasts="" />
     </ToastProvider>)
   );
 }

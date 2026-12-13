@@ -1,28 +1,113 @@
-@media only screen and (max-width: 600px) {
+/* Phones and narrow windows: the list of pins floats along the bottom of the
+   map, and the results dock opens from below (75% of the screen). */
+@media only screen and (max-width: 768px) {
    #mapContainer{
+    --float-gap: 10px;
+    /* the map's logo and credits stay whole under the card (Mapbox's credits
+       button reaches 34px up from the foot of the map) */
+    --float-gap-end: max(36px, calc(env(safe-area-inset-bottom) + 8px));
+    /* the card's heading row: the profile button and the room its shadow needs */
+    --picker-head: 47px;
     flex-direction: column;
-    height: 100vh;
    }
 
    #MapDock{
-    height: 75vh;
-    /* background-color: red; */
-    width: 100vw;
+    width: 100%;
+    height: auto;
+    min-height: 0;
    }
 
-
-
-   
-   #resultContainer{
-    width: 100vw;
-    margin-left: 110px;
-   }
- 
-   .resultsChips{
-      width: 90%;
-      height: 100px;
+   /* A pin is dropped by pressing and holding the map (useLongPress in
+      lib/mapLayout.js). A finger resting there must not start selecting text
+      or bring up the browser's own long-press menu. */
+   #mapPane{
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
    }
 
-  
+   /* The press, while it lasts: a ring wider than a fingertip closes in on the
+      spot, and the pin drops when it gets there (HOLD_MS less HOLD_SHOWS_MS). */
+   .mapHold{
+    position: absolute;
+    z-index: 1;
+    width: 112px;
+    height: 112px;
+    margin: -56px 0 0 -56px;
+    box-sizing: border-box;
+    border: 4px solid var(--ness-ink);
+    border-radius: 50%;
+    background-color: rgba(39, 35, 35, 0.12);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+    animation: map-hold 350ms linear both;
+   }
 
+   @keyframes map-hold {
+    from {
+      opacity: 0;
+      transform: scale(1);
+    }
+    30% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      transform: scale(0.5);
+    }
+   }
+
+   #pickerCard{
+    top: auto;
+    left: var(--float-gap);
+    right: var(--float-gap);
+    bottom: var(--float-gap-end);
+    width: auto;
+    /* the map keeps at least half of the screen */
+    max-height: 50%;
+    --picker-from: 16px;
+   }
+
+   #mapDockLocationsContainer{
+    padding: var(--space-3) var(--space-3) 0;
+    /* squeezed, the list gives way; the heading never does */
+    min-height: calc(var(--space-3) + var(--picker-head));
+   }
+
+   /* While the map is being dragged or zoomed the card steps aside: only its
+      heading stays, and the map has the screen. It is back a moment after the
+      map is let go, or at once when it is tapped. (PickerCard glides between
+      the two heights.) */
+   #pickerCard.is-minimized{
+    height: calc(var(--space-3) + var(--picker-head) + 9px);
+    cursor: pointer;
+   }
+
+   #pickerCard .markerListHead__more{
+    flex: none;
+    color: var(--ness-ink-3);
+    animation: ness-fade var(--dur) ease backwards;
+   }
+
+   #mapDockButtonContainer{
+    gap: var(--space-2);
+    padding: var(--space-3);
+   }
+
+   /* two actions under a short list: the medium button height */
+   #mapDockButtonContainer .ness-btn{
+    --btn-h: 52px;
+    --btn-depth: 4px;
+   }
+
+   /* nothing picked yet: a short prompt, so the card stays small */
+   #pickerCard .markerEmpty{
+    min-height: 0;
+    padding: var(--space-3);
+   }
+
+   #pickerCard .markerEmpty>svg{
+    display: none;
+   }
 }
+

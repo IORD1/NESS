@@ -3,7 +3,6 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -13,71 +12,105 @@ import {
 } from "@/components/ui/drawer"
 import { Radius } from "lucide-react"
 
-"use client"
-
-import { ToastAction } from "@/components/ui/toast"
+import ButtonMain from "./ButtonMain"
+import ButtonLight from "./ButtonLight"
 import { useToast } from "@/components/ui/use-toast"
+import { postJson } from "@/lib/api"
 
-export function SetRadius() {
-  const [radius, setradius] = useState(1000)
+const MIN_RADIUS = 400
+const MAX_RADIUS = 8000
+const STEP = 200
+
+const metres = new Intl.NumberFormat("en-IN")
+
+/**
+ * The "Set Radius" button over the map and its drawer.
+ *   radius: the radius currently in use, in metres
+ *   onSave: called with the new radius once the backend has accepted it
+ */
+export function SetRadius({ radius: savedRadius = 1000, onSave }) {
+  const [open, setOpen] = useState(false)
+  // what the drawer is showing; only becomes the real radius on Save
+  const [radius, setradius] = useState(savedRadius)
+  const [saving, setSaving] = useState(false)
   const { toast } = useToast()
 
+  function handleOpenChange(next) {
+    if (next) setradius(savedRadius)
+    setOpen(next)
+  }
+
   function onClick(adjust) {
-    setradius(radius + adjust)
+    setradius((current) => Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, current + adjust)))
   }
 
   async function postRadiusToBackend(radius) {
-    // const response = await fetch('https://ness-cpww.onrender.com/receive_radius', {
-    const response = await fetch('http://localhost:5000/receive_radius', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + localStorage.getItem('token')
-      },
-      body: JSON.stringify({
-        "radius" : radius
-    }),
-    });
-  
-    const result = await response.json();
-    console.log(result);
+    try {
+      const { ok, status } = await postJson('/receive_radius', { radius })
+      if (ok) return "saved"
+      return status === 401 || status === 422 ? "signed-out" : "failed"
+    } catch (error) {
+      console.error("Saving the radius failed:", error)
+      return "failed"
+    }
   }
 
-  function saveRadius(){
-    postRadiusToBackend(radius);
-    var cancelRadius = document.getElementById('cancelRadius');
-    alert("Radius Saved as "+radius)
-    cancelRadius.click();
+  async function saveRadius(){
+    if (saving) return
+    setSaving(true)
+    const outcome = await postRadiusToBackend(radius)
+    setSaving(false)
 
+    if (outcome !== "saved") {
+      toast({
+        variant: "destructive",
+        title: "Radius not saved",
+        description: outcome === "signed-out"
+          ? "Log in again to change the radius."
+          : "Couldn't reach the server. Try again in a moment.",
+      })
+      return
+    }
 
+    onSave?.(radius)
+    setOpen(false)
+    toast({
+      title: "Radius saved",
+      description: `Searching within ${metres.format(radius)} m of each pin.`,
+    })
   }
 
   return (
-    <Drawer>
+    <Drawer open={open} onOpenChange={handleOpenChange}>
       <DrawerTrigger asChild>
-        <Button variant="default" id="setRadiusButton" style={{FontFace: "Nunito"}}>
-        <Radius className="mr-2 h-4 w-4" />Set Radius</Button>
+        <Button variant="default" id="setRadiusButton">
+          <Radius className="mr-2 h-4 w-4" aria-hidden="true" />
+          Set Radius
+          <span className="setRadiusValue">{metres.format(savedRadius)} m</span>
+        </Button>
       </DrawerTrigger>
       <DrawerContent>
         <div className="mx-auto w-full max-w-sm">
           <DrawerHeader>
             <DrawerTitle>Set Radius</DrawerTitle>
-            <DrawerDescription>Increase or Decrease the Radius considered for searching ammenities. (Increase the radius for remote Areas)</DrawerDescription>
+            <DrawerDescription>
+              How far around each pin to look for amenities. Use a bigger radius for remote areas.
+            </DrawerDescription>
           </DrawerHeader>
           <div className="p-4 pb-0">
             <div className="flex items-center justify-center space-x-2">
               <Button
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 shrink-0 rounded-full"
-                onClick={() => onClick(-200)}
-                disabled={radius <= 400}
+                className="h-11 w-11 shrink-0 rounded-full border-2"
+                onClick={() => onClick(-STEP)}
+                disabled={radius <= MIN_RADIUS}
               >
-                <MinusIcon className="h-4 w-4" />
+                <MinusIcon className="h-5 w-5" />
                 <span className="sr-only">Decrease</span>
               </Button>
-              <div className="flex-1 text-center">
-                <div className="text-7xl font-bold tracking-tighter">
+              <div className="flex-1 text-center" aria-live="polite">
+                <div key={radius} className="radiusValue text-7xl font-bold tracking-tighter">
                   {radius}
                 </div>
                 <div className="text-[0.70rem] uppercase text-muted-foreground">
@@ -87,32 +120,19 @@ export function SetRadius() {
               <Button
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 shrink-0 rounded-full"
-                onClick={() => onClick(200)}
-                disabled={radius >= 8000}
+                className="h-11 w-11 shrink-0 rounded-full border-2"
+                onClick={() => onClick(STEP)}
+                disabled={radius >= MAX_RADIUS}
               >
-                <PlusIcon className="h-4 w-4" />
+                <PlusIcon className="h-5 w-5" />
                 <span className="sr-only">Increase</span>
               </Button>
             </div>
-           
+
           </div>
           <DrawerFooter>
-            <Button onClick={()=>{saveRadius()}}>Save</Button>
-            <DrawerClose asChild>
-              <Button variant="outline" id="cancelRadius" 
-                onClick={() => {
-                  console.log("calling alert");
-                  toast({
-                    title: "Saved Radius",
-                    description: "Friday, February 10, 2023 at 5:57 PM",
-                    action: (
-                      <ToastAction altText="Goto schedule to undo">Undo</ToastAction>
-                    ),
-                  })
-                }}
-              >Cancel</Button>
-            </DrawerClose>
+            <ButtonMain size="md" text={saving ? "Saving" : "Save"} loading={saving} onClick={()=>{saveRadius()}} />
+            <ButtonLight size="md" text={"Cancel"} onClick={() => setOpen(false)} />
           </DrawerFooter>
         </div>
       </DrawerContent>
