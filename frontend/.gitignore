@@ -9,7 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
-../backEnd/.env
+../backend/.env
 dist-ssr
 .gitignore
 *.local

@@ -1,18 +1,21 @@
 Map/node_modules/
-nessFrontEnd/key.env
-nessFrontEnd/src/keys.json
-nessFrontEnd/.env
+frontend/key.env
+frontend/src/keys.json
+frontend/.env
 .idea
 .gitignore
 .vscode
 Datasets/99acres
-backEnd/Databank/data copy.json
-backEnd/Databank/dataAll.json
-backEnd/__pycache__/utils.cpython-311.pyc
+backend/Databank/data copy.json
+backend/Databank/dataAll.json
+backend/__pycache__/utils.cpython-311.pyc
 
 # Secrets: never commit these
 .env
 *.env
-backEnd/keys.json
+backend/keys.json
 *.jks
 *.keystore
+
+# Python's compiled caches
+__pycache__/
